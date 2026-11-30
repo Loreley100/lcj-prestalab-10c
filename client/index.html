@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PrestaLab - Prestamos de laboratorio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="contenedor">
+    <h1>PrestaLab</h1>
+    <p class="subtitulo">Registro de prestamos de equipo de laboratorio</p>
+
+    <section class="tarjeta">
+      <h2>Registrar prestamo</h2>
+      <form id="formulario">
+        <label>
+          Equipo
+          <input id="equipo" name="equipo" type="text" required maxlength="120" placeholder="Proyector A">
+        </label>
+        <label>
+          Persona responsable
+          <input id="responsable" name="responsable" type="text" required maxlength="120" placeholder="Prueba local">
+        </label>
+        <button id="botonRegistrar" type="submit">Registrar</button>
+      </form>
+      <p id="mensaje" class="mensaje" role="status"></p>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Prestamos registrados</h2>
+      <div id="cargando" class="cargando">Cargando prestamos...</div>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Equipo</th>
+            <th>Responsable</th>
+            <th>Estado</th>
+            <th>Accion</th>
+          </tr>
+        </thead>
+        <tbody id="lista"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
