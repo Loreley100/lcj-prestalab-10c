@@ -20,13 +20,13 @@ async function cargarPrestamos() {
   try {
     const respuesta = await fetch(API);
     if (!respuesta.ok) {
-      throw new Error('No fue posible cargar los prestamos');
+      throw new Error('No fue posible cargar los préstamos');
     }
     const prestamos = await respuesta.json();
     renderizar(prestamos);
     cargando.style.display = 'none';
   } catch (error) {
-    cargando.textContent = 'Error al cargar los prestamos.';
+    cargando.textContent = 'Error al cargar los préstamos.';
     mostrarMensaje(error.message, 'error');
   }
 }
@@ -49,7 +49,7 @@ function renderizar(prestamos) {
     fila.appendChild(responsable);
 
     const estado = document.createElement('td');
-    estado.textContent = prestamo.estado;
+    estado.textContent = prestamo.estado === 'DEVUELTO' ? 'Devuelto' : 'Prestado';
     estado.className = prestamo.estado === 'DEVUELTO' ? 'estado-devuelto' : 'estado-prestado';
     fila.appendChild(estado);
 
@@ -74,7 +74,7 @@ async function devolverPrestamo(id, boton) {
   try {
     const respuesta = await fetch(`${API}/${id}/devolucion`, { method: 'PATCH' });
     if (!respuesta.ok) {
-      throw new Error('No fue posible marcar el prestamo como devuelto');
+      throw new Error('No fue posible marcar el préstamo como devuelto');
     }
     await cargarPrestamos();
   } catch (error) {
@@ -108,11 +108,11 @@ formulario.addEventListener('submit', async (evento) => {
     });
 
     if (respuesta.status === 201) {
-      mostrarMensaje('Prestamo registrado correctamente.', 'exito');
+      mostrarMensaje('Préstamo registrado correctamente.', 'exito');
       formulario.reset();
       await cargarPrestamos();
     } else {
-      let detalle = 'No fue posible registrar el prestamo';
+      let detalle = 'No fue posible registrar el préstamo';
       try {
         const error = await respuesta.json();
         if (error.message) {

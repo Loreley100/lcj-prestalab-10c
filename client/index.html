@@ -3,16 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PrestaLab - Prestamos de laboratorio</title>
+  <title>PrestaLab - Préstamos de laboratorio</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main class="contenedor">
+  <header class="encabezado">
     <h1>PrestaLab</h1>
-    <p class="subtitulo">Registro de prestamos de equipo de laboratorio</p>
+    <p>Registro de préstamos de equipo de laboratorio</p>
+  </header>
 
-    <section class="tarjeta">
-      <h2>Registrar prestamo</h2>
+  <main class="contenedor">
+    <section class="panel panel-formulario">
+      <h2>Registrar préstamo</h2>
       <form id="formulario">
         <label>
           Equipo
@@ -22,14 +24,14 @@
           Persona responsable
           <input id="responsable" name="responsable" type="text" required maxlength="120" placeholder="Prueba local">
         </label>
-        <button id="botonRegistrar" type="submit">Registrar</button>
+        <button id="botonRegistrar" type="submit">Registrar préstamo</button>
       </form>
       <p id="mensaje" class="mensaje" role="status"></p>
     </section>
 
-    <section class="tarjeta">
-      <h2>Prestamos registrados</h2>
-      <div id="cargando" class="cargando">Cargando prestamos...</div>
+    <section class="panel panel-lista">
+      <h2>Préstamos registrados</h2>
+      <div id="cargando" class="cargando">Cargando préstamos...</div>
       <table>
         <thead>
           <tr>
@@ -37,7 +39,7 @@
             <th>Equipo</th>
             <th>Responsable</th>
             <th>Estado</th>
-            <th>Accion</th>
+            <th>Acción</th>
           </tr>
         </thead>
         <tbody id="lista"></tbody>
