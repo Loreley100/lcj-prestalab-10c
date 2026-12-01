@@ -1,0 +1,45 @@
+name: lcj-prestalab
+
+services:
+  prestamos-db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:?DB_NAME es obligatorio}
+      MYSQL_USER: ${DB_USER:?DB_USER es obligatorio}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD es obligatorio}
+    volumes:
+      - prestamos_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-P", "3306", "-uroot", "--password=${DB_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  prestamos-api:
+    build:
+      context: ./service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:-prestamos-db}:${DB_PORT:-3306}/${DB_NAME:?DB_NAME es obligatorio}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:?DB_USER es obligatorio}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio}
+    depends_on:
+      prestamos-db:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8091}:8080"
+    restart: unless-stopped
+
+  prestamos-web:
+    build:
+      context: ./client
+    depends_on:
+      - prestamos-api
+    ports:
+      - "${WEB_PORT:-5181}:80"
+    restart: unless-stopped
+
+volumes:
+  prestamos_db_data:
