@@ -13,5 +13,19 @@ spring:
     init:
       mode: never
 
+
+
+jwt:
+  secret: ${JWT_SECRET:cambia_este_secreto_por_algo_largo_y_seguro_en_produccion}
+  expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+
+prestalab:
+  superadmin:
+    username: ${PRESTALAB_SUPERADMIN_USERNAME:superadmin}
+    password: ${PRESTALAB_SUPERADMIN_PASSWORD:cambia_esta_clave_superadmin}
+  encargado:
+    username: ${PRESTALAB_ENCARGADO_USERNAME:encargado}
+    password: ${PRESTALAB_ENCARGADO_PASSWORD:cambia_esta_clave_encargado}
+
 server:
   port: 8080

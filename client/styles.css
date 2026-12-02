@@ -11,6 +11,7 @@
   --pendiente: #92400e;
   --pendiente-fondo: #fef3c7;
   --error: #991b1b;
+  --cerrar: #dc2626;
 }
 
 * {
@@ -67,6 +68,10 @@ body {
   color: var(--primario);
 }
 
+.oculto {
+  display: none !important;
+}
+
 form {
   display: grid;
   gap: 0.9rem;
@@ -106,6 +111,15 @@ button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+button.cerrar-sesion {
+  background: var(--cerrar);
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.25);
+}
+
+button.cerrar-sesion:hover {
+  background: #b91c1c;
 }
 
 .mensaje {
@@ -165,8 +179,31 @@ th {
   background: var(--exito-fondo);
 }
 
+.barra-app {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.barra-app h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: var(--primario);
+}
+
 @media (max-width: 760px) {
   .contenedor {
     grid-template-columns: 1fr;
+  }
+
+  .barra-app {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .barra-app button.cerrar-sesion {
+    align-self: flex-end;
   }
 }

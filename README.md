@@ -20,7 +20,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Abre `http://localhost:5181/prestamos/`.
+Abre `http://localhost:5181/prestamos/`. La primera vez se muestra el formulario de inicio de sesion.
 
 Prueba rapida de la API por el mismo origen:
 
@@ -66,6 +66,12 @@ Variables de `.env` y del Secret file de Jenkins:
 | DB_ROOT_PASSWORD | valor secreto | Clave root de MySQL |
 | DB_HOST | prestamos-db | Host interno de MySQL |
 | DB_PORT | 3306 | Puerto interno de MySQL |
+| JWT_SECRET | valor secreto | Secreto para firmar JWT (generado si falta) |
+| JWT_EXPIRATION_MS | 3600000 | Expiracion del token en milisegundos |
+| PRESTALAB_SUPERADMIN_USERNAME | superadmin | Usuario SUPERADMIN creado idempotentemente |
+| PRESTALAB_SUPERADMIN_PASSWORD | valor secreto | Clave del usuario SUPERADMIN |
+| PRESTALAB_ENCARGADO_USERNAME | encargado | Usuario ENCARGADO creado idempotentemente |
+| PRESTALAB_ENCARGADO_PASSWORD | valor secreto | Clave del usuario ENCARGADO |
 
 ## Rutas para fase 2
 
@@ -79,6 +85,32 @@ Variables de `.env` y del Secret file de Jenkins:
 | Base de datos | `prestamos_db` |
 | Volumen Compose | `lcj-prestalab_prestamos_db_data` |
 | Proyecto Compose | `lcj-prestalab` |
+
+## Autenticacion
+
+La API esta protegida con Spring Security + JWT (BCrypt). Hay dos roles creados de forma idempotente desde variables de entorno:
+
+- `SUPERADMIN`: acceso completo a prestamos.
+- `ENCARGADO`: acceso completo a prestamos.
+
+Flujo en el navegador:
+
+1. Abre `http://localhost:5181/prestamos/`. Se muestra el formulario de login.
+2. Ingresa usuario y contraseña (de `.env` o del Secret file de Jenkins).
+3. Al iniciar sesion se obtiene un JWT que se guarda en memoria de la pagina y se envia como `Authorization: Bearer <token>` en cada llamada a `/prestamos-api/`.
+4. Las operaciones de prestamo (listar, crear, devolver) requieren autenticacion.
+5. Cerrar sesion limpia el token y vuelve al login. Si el token caduca o es invalido, la app vuelve al login automaticamente.
+
+Consulta localmente estas variables para iniciar sesion:
+
+| Variable | Donde verla |
+|---|---|
+| PRESTALAB_SUPERADMIN_USERNAME | `.env` (clave ignorada) |
+| PRESTALAB_SUPERADMIN_PASSWORD | `.env` (clave ignorada) |
+| PRESTALAB_ENCARGADO_USERNAME | `.env` (clave ignorada) |
+| PRESTALAB_ENCARGADO_PASSWORD | `.env` (clave ignorada) |
+
+No se imprimen claves ni tokens. El rol lo determina el servidor; el cliente no puede asignarlo.
 
 ## Credenciales y configuracion para Jenkins y Nginx en fase 2
 
@@ -101,6 +133,13 @@ Variables de `.env` y del Secret file de Jenkins:
 - ID inexistente con HTTP 404.
 - Persistencia tras `docker compose down` y `docker compose up -d`.
 - Carga de JS y CSS desde `/prestamos/`.
+- Login SUPERADMIN y ENCARGADO con HTTP 200 y rol correcto.
+- Credenciales incorrectas rechazadas (HTTP 403).
+- Ruta protegida sin token rechazada (HTTP 403).
+- Token invalido rechazado (HTTP 403).
+- Alta de prestamo con token: HTTP 201.
+- Devolucion de prestamo con token: HTTP 200.
+- Cierre de sesion y vuelta al login desde el navegador.
 
 ## Preparado para EC2 pero no probado en esta entrega
 

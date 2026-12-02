@@ -24,7 +24,7 @@ pipeline {
                     def ok = false
                     for (int i = 0; i < 30; i++) {
                         def result = sh(
-                            script: 'docker compose --env-file "$ENV_FILE" -p lcj-prestalab exec -T prestamos-web sh -c "wget -qO- http://localhost/prestamos-api/prestamos" | grep -q \'\\[\'',
+                            script: 'docker compose --env-file "$ENV_FILE" -p lcj-prestalab exec -T prestamos-web sh -c "wget -qO- --server-response --post-data=\\'{\\\"username\\\":\\\"${PRESTALAB_SUPERADMIN_USERNAME}\\\",\\\"password\\\":\\\"${PRESTALAB_SUPERADMIN_PASSWORD}\\\"}\\' http://localhost/prestamos-api/auth/login 2>&1 | grep -q \\\'HTTP/[0-9.]* 200\\\' && echo auth_ok"',
                             returnStatus: true
                         )
                         if (result == 0) {
@@ -34,7 +34,7 @@ pipeline {
                         sleep 2
                     }
                     if (!ok) {
-                        error('La consulta de prestamos no respondio con una lista JSON')
+                        error('La API de autenticacion no respondio con 200 para credenciales validas')
                     }
                 }
             }

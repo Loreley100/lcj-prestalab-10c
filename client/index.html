@@ -13,8 +13,27 @@
   </header>
 
   <main class="contenedor">
-    <section class="panel panel-formulario">
-      <h2>Registrar préstamo</h2>
+    <section id="panel-login" class="panel panel-login">
+      <h2>Iniciar sesión</h2>
+      <form id="formulario-login">
+        <label>
+          Usuario
+          <input id="login-usuario" name="username" type="text" required maxlength="100" placeholder="superadmin">
+        </label>
+        <label>
+          Contraseña
+          <input id="login-clave" name="password" type="password" required maxlength="255" placeholder="••••••••">
+        </label>
+        <button id="botonLogin" type="submit">Iniciar sesión</button>
+      </form>
+      <p id="mensaje-login" class="mensaje" role="status"></p>
+    </section>
+
+    <section id="panel-app" class="panel panel-formulario oculto">
+      <div class="barra-app">
+        <h2>Registrar préstamo</h2>
+        <button id="botonCerrarSesion" type="button">Cerrar sesión</button>
+      </div>
       <form id="formulario">
         <label>
           Equipo
@@ -29,7 +48,7 @@
       <p id="mensaje" class="mensaje" role="status"></p>
     </section>
 
-    <section class="panel panel-lista">
+    <section id="panel-lista" class="panel panel-lista oculto">
       <h2>Préstamos registrados</h2>
       <div id="cargando" class="cargando">Cargando préstamos...</div>
       <table>
