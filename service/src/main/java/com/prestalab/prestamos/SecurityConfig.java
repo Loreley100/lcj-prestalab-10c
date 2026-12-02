@@ -1,9 +1,10 @@
 package com.prestalab.prestamos;
 
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -17,7 +18,6 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 @Configuration
 @EnableWebSecurity
-@EnableMethodSecurity
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -46,6 +46,17 @@ public class SecurityConfig {
         return new ProviderManager(authProvider);
     }
 
+    /**
+     * Evita que Spring Boot registre el filtro JWT dos veces (como filtro de servlet
+     * y dentro de la cadena de seguridad). Solo debe ejecutarse dentro de la cadena.
+     */
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterRegistration(JwtAuthenticationFilter filter) {
+        FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
@@ -56,9 +67,24 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler)
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/login").permitAll()
-                        .requestMatchers("/prestamos/**")
+                        // Login y error son públicos.
+                        .requestMatchers("/auth/login", "/error").permitAll()
+                        // Consulta de inventario y préstamos: ambos roles autenticados.
+                        .requestMatchers(HttpMethod.GET,
+                                "/prestamos/**", "/categorias/**", "/equipos/**")
                         .hasAnyRole("SUPERADMIN", "ENCARGADO")
+                        // Operación de préstamos: ambos roles autenticados.
+                        .requestMatchers(HttpMethod.POST, "/prestamos/**")
+                        .hasAnyRole("SUPERADMIN", "ENCARGADO")
+                        .requestMatchers(HttpMethod.PATCH, "/prestamos/**")
+                        .hasAnyRole("SUPERADMIN", "ENCARGADO")
+                        // Altas, cambios y bajas de catálogos: solo SUPERADMIN.
+                        .requestMatchers(HttpMethod.POST, "/categorias/**", "/equipos/**")
+                        .hasRole("SUPERADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/categorias/**", "/equipos/**")
+                        .hasRole("SUPERADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/categorias/**", "/equipos/**")
+                        .hasRole("SUPERADMIN")
                         .anyRequest().denyAll()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

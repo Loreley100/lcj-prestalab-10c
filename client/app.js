@@ -1,11 +1,17 @@
 const API_PRESTAMOS = '/prestamos-api/prestamos';
 const API_LOGIN = '/prestamos-api/auth/login';
+const API_CATEGORIAS = '/prestamos-api/categorias';
+const API_EQUIPOS = '/prestamos-api/equipos';
 
 let token = null;
+let rolActual = null;
+let categorias = [];
+let equipos = [];
 
 const panelLogin = document.getElementById('panel-login');
 const panelApp = document.getElementById('panel-app');
 const panelLista = document.getElementById('panel-lista');
+const panelCatalogos = document.getElementById('panel-catalogos');
 
 const formularioLogin = document.getElementById('formulario-login');
 const loginUsuario = document.getElementById('login-usuario');
@@ -22,27 +28,35 @@ const mensaje = document.getElementById('mensaje');
 const cargando = document.getElementById('cargando');
 const lista = document.getElementById('lista');
 
+const rolEtiqueta = document.getElementById('rol-etiqueta');
+
+const formularioCategoria = document.getElementById('formulario-categoria');
+const categoriaId = document.getElementById('categoria-id');
+const categoriaNombre = document.getElementById('categoria-nombre');
+const botonGuardarCategoria = document.getElementById('boton-guardar-categoria');
+const botonCancelarCategoria = document.getElementById('boton-cancelar-categoria');
+const mensajeCategorias = document.getElementById('mensaje-categorias');
+const listaCategorias = document.getElementById('lista-categorias');
+
+const formularioEquipo = document.getElementById('formulario-equipo');
+const equipoId = document.getElementById('equipo-id');
+const equipoCodigo = document.getElementById('equipo-codigo');
+const equipoNombre = document.getElementById('equipo-nombre');
+const equipoCategoria = document.getElementById('equipo-categoria');
+const botonGuardarEquipo = document.getElementById('boton-guardar-equipo');
+const botonCancelarEquipo = document.getElementById('boton-cancelar-equipo');
+const mensajeEquipos = document.getElementById('mensaje-equipos');
+const listaEquipos = document.getElementById('lista-equipos');
+
 let enviando = false;
+
+function esSuperadmin() {
+  return rolActual === 'SUPERADMIN';
+}
 
 function mostrarMensaje(elemento, texto, tipo) {
   elemento.textContent = texto;
   elemento.className = 'mensaje' + (tipo ? ' ' + tipo : '');
-}
-
-function mostrarLogin() {
-  token = null;
-  panelLogin.classList.remove('oculto');
-  panelApp.classList.add('oculto');
-  panelLista.classList.add('oculto');
-  formularioLogin.reset();
-  mostrarMensaje(mensajeLogin, '', '');
-}
-
-function mostrarApp() {
-  panelLogin.classList.add('oculto');
-  panelApp.classList.remove('oculto');
-  panelLista.classList.remove('oculto');
-  cargarPrestamos();
 }
 
 function headersConToken() {
@@ -53,12 +67,45 @@ function headersConToken() {
   return h;
 }
 
-async function manejarRespuesta(respuesta, accionExito) {
+function mostrarLogin() {
+  token = null;
+  rolActual = null;
+  categorias = [];
+  equipos = [];
+  panelLogin.classList.remove('oculto');
+  panelApp.classList.add('oculto');
+  panelLista.classList.add('oculto');
+  panelCatalogos.classList.add('oculto');
+  formularioLogin.reset();
+  formularioCategoria.classList.add('oculto');
+  formularioEquipo.classList.add('oculto');
+  cancelarEdicionCategoria();
+  cancelarEdicionEquipo();
+  mostrarMensaje(mensajeLogin, '', '');
+}
+
+function mostrarApp() {
+  panelLogin.classList.add('oculto');
+  panelApp.classList.remove('oculto');
+  panelLista.classList.remove('oculto');
+  panelCatalogos.classList.remove('oculto');
+
+  rolEtiqueta.textContent = rolActual === 'SUPERADMIN' ? 'SuperAdmin' : 'Encargado';
+
+  formularioCategoria.classList.toggle('oculto', !esSuperadmin());
+  formularioEquipo.classList.toggle('oculto', !esSuperadmin());
+
+  cargarPrestamos();
+  cargarCatalogos();
+}
+
+async function manejarRespuesta(respuesta, esperarJson) {
   if (respuesta.status === 401) {
     mostrarLogin();
     mostrarMensaje(mensajeLogin, 'Sesión expirada. Inicia sesión de nuevo.', 'error');
     throw new Error('No autorizado');
   }
+
   if (!respuesta.ok) {
     let detalle = 'Error en la solicitud';
     try {
@@ -73,8 +120,14 @@ async function manejarRespuesta(respuesta, accionExito) {
     }
     throw new Error(detalle);
   }
-  return accionExito ? await respuesta.json() : null;
+
+  if (esperarJson && respuesta.status !== 204) {
+    return await respuesta.json();
+  }
+  return null;
 }
+
+/* ------------------------- Préstamos ------------------------- */
 
 async function cargarPrestamos() {
   cargando.style.display = 'block';
@@ -147,6 +200,335 @@ async function devolverPrestamo(id, boton) {
   }
 }
 
+/* ------------------------- Catálogos ------------------------- */
+
+function crearBotonAccion(texto, clase, alHacerClic) {
+  const boton = document.createElement('button');
+  boton.type = 'button';
+  boton.textContent = texto;
+  boton.className = clase;
+  boton.addEventListener('click', alHacerClic);
+  return boton;
+}
+
+function crearBadgeEstado(activo, femenino) {
+  const badge = document.createElement('span');
+  badge.className = activo ? 'badge-activo' : 'badge-baja';
+  if (activo) {
+    badge.textContent = femenino ? 'Activa' : 'Activo';
+  } else {
+    badge.textContent = 'De baja';
+  }
+  return badge;
+}
+
+async function cargarCatalogos() {
+  await Promise.all([cargarCategorias(), cargarEquipos()]);
+}
+
+async function cargarCategorias() {
+  try {
+    const respuesta = await fetch(API_CATEGORIAS, { headers: headersConToken() });
+    categorias = await manejarRespuesta(respuesta, true);
+    renderCategorias();
+    llenarSelectCategorias();
+  } catch (error) {
+    if (error.message !== 'No autorizado') {
+      mostrarMensaje(mensajeCategorias, 'Error al cargar las categorías: ' + error.message, 'error');
+    }
+  }
+}
+
+async function cargarEquipos() {
+  try {
+    const respuesta = await fetch(API_EQUIPOS, { headers: headersConToken() });
+    equipos = await manejarRespuesta(respuesta, true);
+    renderEquipos();
+  } catch (error) {
+    if (error.message !== 'No autorizado') {
+      mostrarMensaje(mensajeEquipos, 'Error al cargar los equipos: ' + error.message, 'error');
+    }
+  }
+}
+
+function renderCategorias() {
+  listaCategorias.innerHTML = '';
+
+  if (categorias.length === 0) {
+    const fila = document.createElement('tr');
+    const celda = document.createElement('td');
+    celda.colSpan = 4;
+    celda.className = 'texto-tenue';
+    celda.textContent = 'No hay categorías registradas.';
+    fila.appendChild(celda);
+    listaCategorias.appendChild(fila);
+    return;
+  }
+
+  categorias.forEach((categoria) => {
+    const fila = document.createElement('tr');
+
+    const id = document.createElement('td');
+    id.textContent = categoria.id;
+    fila.appendChild(id);
+
+    const nombre = document.createElement('td');
+    nombre.textContent = categoria.nombre;
+    fila.appendChild(nombre);
+
+    const estado = document.createElement('td');
+    estado.appendChild(crearBadgeEstado(categoria.activo, true));
+    fila.appendChild(estado);
+
+    const acciones = document.createElement('td');
+    acciones.className = 'acciones-tabla';
+    if (esSuperadmin()) {
+      acciones.appendChild(crearBotonAccion('Editar', 'boton-pequeno boton-secundario', () =>
+        iniciarEdicionCategoria(categoria)));
+      if (categoria.activo) {
+        acciones.appendChild(crearBotonAccion('Dar de baja', 'boton-pequeno boton-peligro', () =>
+          darDeBajaCategoria(categoria)));
+      }
+    } else {
+      acciones.textContent = '—';
+      acciones.className = 'texto-tenue';
+    }
+    fila.appendChild(acciones);
+
+    listaCategorias.appendChild(fila);
+  });
+}
+
+function renderEquipos() {
+  listaEquipos.innerHTML = '';
+
+  if (equipos.length === 0) {
+    const fila = document.createElement('tr');
+    const celda = document.createElement('td');
+    celda.colSpan = 6;
+    celda.className = 'texto-tenue';
+    celda.textContent = 'No hay equipos registrados.';
+    fila.appendChild(celda);
+    listaEquipos.appendChild(fila);
+    return;
+  }
+
+  equipos.forEach((equipo) => {
+    const fila = document.createElement('tr');
+
+    const id = document.createElement('td');
+    id.textContent = equipo.id;
+    fila.appendChild(id);
+
+    const codigo = document.createElement('td');
+    codigo.textContent = equipo.codigoInventario;
+    fila.appendChild(codigo);
+
+    const nombre = document.createElement('td');
+    nombre.textContent = equipo.nombre;
+    fila.appendChild(nombre);
+
+    const categoria = document.createElement('td');
+    categoria.textContent = equipo.categoriaNombre;
+    fila.appendChild(categoria);
+
+    const estado = document.createElement('td');
+    estado.appendChild(crearBadgeEstado(equipo.activo, false));
+    fila.appendChild(estado);
+
+    const acciones = document.createElement('td');
+    acciones.className = 'acciones-tabla';
+    if (esSuperadmin()) {
+      acciones.appendChild(crearBotonAccion('Editar', 'boton-pequeno boton-secundario', () =>
+        iniciarEdicionEquipo(equipo)));
+      if (equipo.activo) {
+        acciones.appendChild(crearBotonAccion('Dar de baja', 'boton-pequeno boton-peligro', () =>
+          darDeBajaEquipo(equipo)));
+      }
+    } else {
+      acciones.textContent = '—';
+      acciones.className = 'texto-tenue';
+    }
+    fila.appendChild(acciones);
+
+    listaEquipos.appendChild(fila);
+  });
+}
+
+function llenarSelectCategorias() {
+  const seleccionada = equipoCategoria.value;
+  equipoCategoria.innerHTML = '';
+  const inicial = document.createElement('option');
+  inicial.value = '';
+  inicial.textContent = 'Selecciona una categoría';
+  equipoCategoria.appendChild(inicial);
+
+  categorias.forEach((categoria) => {
+    const opcion = document.createElement('option');
+    opcion.value = categoria.id;
+    opcion.textContent = categoria.nombre + (categoria.activo ? '' : ' (dada de baja)');
+    equipoCategoria.appendChild(opcion);
+  });
+
+  if (seleccionada) {
+    equipoCategoria.value = seleccionada;
+  }
+}
+
+function iniciarEdicionCategoria(categoria) {
+  categoriaId.value = categoria.id;
+  categoriaNombre.value = categoria.nombre;
+  botonGuardarCategoria.textContent = 'Guardar cambios';
+  formularioCategoria.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  categoriaNombre.focus();
+}
+
+function cancelarEdicionCategoria() {
+  formularioCategoria.reset();
+  categoriaId.value = '';
+  botonGuardarCategoria.textContent = 'Guardar categoría';
+}
+
+async function guardarCategoria(evento) {
+  evento.preventDefault();
+  const nombre = categoriaNombre.value.trim();
+  if (!nombre) {
+    mostrarMensaje(mensajeCategorias, 'Escribe el nombre de la categoría.', 'error');
+    return;
+  }
+
+  const id = categoriaId.value;
+  const editando = Boolean(id);
+  const url = editando ? `${API_CATEGORIAS}/${id}` : API_CATEGORIAS;
+
+  botonGuardarCategoria.disabled = true;
+  try {
+    const respuesta = await fetch(url, {
+      method: editando ? 'PUT' : 'POST',
+      headers: headersConToken(),
+      body: JSON.stringify({ nombre })
+    });
+    await manejarRespuesta(respuesta, false);
+    cancelarEdicionCategoria();
+    mostrarMensaje(mensajeCategorias,
+      editando ? 'Categoría actualizada correctamente.' : 'Categoría creada correctamente.', 'exito');
+    await cargarCategorias();
+    await cargarEquipos();
+  } catch (error) {
+    if (error.message !== 'No autorizado') {
+      mostrarMensaje(mensajeCategorias, error.message, 'error');
+    }
+  } finally {
+    botonGuardarCategoria.disabled = false;
+  }
+}
+
+async function darDeBajaCategoria(categoria) {
+  const confirmado = window.confirm(
+    `¿Dar de baja la categoría "${categoria.nombre}"? Dejará de estar disponible para nuevos equipos.`);
+  if (!confirmado) {
+    return;
+  }
+
+  try {
+    const respuesta = await fetch(`${API_CATEGORIAS}/${categoria.id}`, {
+      method: 'DELETE',
+      headers: headersConToken()
+    });
+    await manejarRespuesta(respuesta, false);
+    mostrarMensaje(mensajeCategorias, 'Categoría dada de baja correctamente.', 'exito');
+    await cargarCategorias();
+    await cargarEquipos();
+  } catch (error) {
+    if (error.message !== 'No autorizado') {
+      mostrarMensaje(mensajeCategorias, error.message, 'error');
+    }
+  }
+}
+
+function iniciarEdicionEquipo(equipo) {
+  equipoId.value = equipo.id;
+  equipoCodigo.value = equipo.codigoInventario;
+  equipoNombre.value = equipo.nombre;
+  equipoCategoria.value = String(equipo.categoriaId);
+  botonGuardarEquipo.textContent = 'Guardar cambios';
+  formularioEquipo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  equipoCodigo.focus();
+}
+
+function cancelarEdicionEquipo() {
+  formularioEquipo.reset();
+  equipoId.value = '';
+  botonGuardarEquipo.textContent = 'Guardar equipo';
+}
+
+async function guardarEquipo(evento) {
+  evento.preventDefault();
+  const codigo = equipoCodigo.value.trim();
+  const nombre = equipoNombre.value.trim();
+  const categoria = equipoCategoria.value;
+
+  if (!codigo || !nombre || !categoria) {
+    mostrarMensaje(mensajeEquipos, 'Completa código, nombre y categoría.', 'error');
+    return;
+  }
+
+  const id = equipoId.value;
+  const editando = Boolean(id);
+  const url = editando ? `${API_EQUIPOS}/${id}` : API_EQUIPOS;
+
+  botonGuardarEquipo.disabled = true;
+  try {
+    const respuesta = await fetch(url, {
+      method: editando ? 'PUT' : 'POST',
+      headers: headersConToken(),
+      body: JSON.stringify({
+        codigoInventario: codigo,
+        nombre,
+        categoriaId: Number(categoria)
+      })
+    });
+    await manejarRespuesta(respuesta, false);
+    cancelarEdicionEquipo();
+    mostrarMensaje(mensajeEquipos,
+      editando ? 'Equipo actualizado correctamente.' : 'Equipo creado correctamente.', 'exito');
+    await cargarEquipos();
+    await cargarCategorias();
+  } catch (error) {
+    if (error.message !== 'No autorizado') {
+      mostrarMensaje(mensajeEquipos, error.message, 'error');
+    }
+  } finally {
+    botonGuardarEquipo.disabled = false;
+  }
+}
+
+async function darDeBajaEquipo(equipo) {
+  const confirmado = window.confirm(
+    `¿Dar de baja el equipo "${equipo.nombre}" (${equipo.codigoInventario})? ` +
+    'Se conservará su historial de préstamos.');
+  if (!confirmado) {
+    return;
+  }
+
+  try {
+    const respuesta = await fetch(`${API_EQUIPOS}/${equipo.id}`, {
+      method: 'DELETE',
+      headers: headersConToken()
+    });
+    await manejarRespuesta(respuesta, false);
+    mostrarMensaje(mensajeEquipos, 'Equipo dado de baja correctamente.', 'exito');
+    await cargarEquipos();
+    await cargarCategorias();
+  } catch (error) {
+    if (error.message !== 'No autorizado') {
+      mostrarMensaje(mensajeEquipos, error.message, 'error');
+    }
+  }
+}
+
+/* ------------------------- Sesión y préstamos ------------------------- */
+
 formularioLogin.addEventListener('submit', async (evento) => {
   evento.preventDefault();
   if (enviando) {
@@ -154,7 +536,7 @@ formularioLogin.addEventListener('submit', async (evento) => {
   }
 
   const username = loginUsuario.value.trim();
-  const password = loginClave.value.trim();
+  const password = loginClave.value;
   if (!username || !password) {
     mostrarMensaje(mensajeLogin, 'Completa usuario y contraseña.', 'error');
     return;
@@ -174,8 +556,9 @@ formularioLogin.addEventListener('submit', async (evento) => {
     if (respuesta.status === 200) {
       const data = await respuesta.json();
       token = data.token;
+      rolActual = data.rol;
       mostrarMensaje(mensajeLogin, 'Bienvenido, rol ' + data.rol + '.', 'exito');
-      setTimeout(mostrarApp, 600);
+      setTimeout(mostrarApp, 500);
     } else {
       let detalle = 'Credenciales incorrectas.';
       try {
@@ -197,7 +580,6 @@ formularioLogin.addEventListener('submit', async (evento) => {
 });
 
 botonCerrarSesion.addEventListener('click', () => {
-  token = null;
   mostrarLogin();
 });
 
@@ -240,5 +622,10 @@ formulario.addEventListener('submit', async (evento) => {
     botonRegistrar.disabled = false;
   }
 });
+
+formularioCategoria.addEventListener('submit', guardarCategoria);
+formularioEquipo.addEventListener('submit', guardarEquipo);
+botonCancelarCategoria.addEventListener('click', cancelarEdicionCategoria);
+botonCancelarEquipo.addEventListener('click', cancelarEdicionEquipo);
 
 mostrarLogin();

@@ -83,11 +83,13 @@ label {
   font-weight: 600;
 }
 
-input {
+input,
+select {
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--borde);
   border-radius: 8px;
   font-size: 1rem;
+  background: #ffffff;
 }
 
 button {
@@ -192,8 +194,135 @@ th {
   color: var(--primario);
 }
 
+.rol-etiqueta {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primario);
+  background: #e0e7ff;
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+}
+
+.panel-catalogos {
+  grid-column: 1 / -1;
+}
+
+.catalogos-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
+  gap: 1.5rem;
+  margin-top: 0.5rem;
+}
+
+.catalogo h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--primario);
+}
+
+.catalogo-titulo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-bottom: 0.75rem;
+}
+
+.catalogo table {
+  font-size: 0.92rem;
+}
+
+.catalogo th,
+.catalogo td {
+  padding: 0.55rem 0.5rem;
+}
+
+.ayuda {
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+.form-catalogo {
+  background: #f8fafc;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 0.9rem;
+  margin-bottom: 0.85rem;
+}
+
+.acciones-formulario {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.acciones-formulario button {
+  justify-self: auto;
+}
+
+button.boton-secundario {
+  background: #e2e8f0;
+  color: var(--texto);
+  box-shadow: none;
+}
+
+button.boton-secundario:hover {
+  background: #cbd5e1;
+}
+
+button.boton-pequeno {
+  padding: 0.4rem 0.7rem;
+  font-size: 0.85rem;
+  box-shadow: none;
+}
+
+button.boton-peligro {
+  background: var(--cerrar);
+}
+
+button.boton-peligro:hover {
+  background: #b91c1c;
+}
+
+.tabla-scroll {
+  overflow-x: auto;
+}
+
+.acciones-tabla {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.badge-activo,
+.badge-baja {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge-activo {
+  color: var(--exito);
+  background: var(--exito-fondo);
+}
+
+.badge-baja {
+  color: var(--error);
+  background: #fee2e2;
+}
+
+.texto-tenue {
+  color: #6b7280;
+}
+
 @media (max-width: 760px) {
   .contenedor {
+    grid-template-columns: 1fr;
+  }
+
+  .catalogos-grid {
     grid-template-columns: 1fr;
   }
 

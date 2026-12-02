@@ -32,7 +32,7 @@
     <section id="panel-app" class="panel panel-formulario oculto">
       <div class="barra-app">
         <h2>Registrar préstamo</h2>
-        <button id="botonCerrarSesion" type="button">Cerrar sesión</button>
+        <button id="botonCerrarSesion" class="cerrar-sesion" type="button">Cerrar sesión</button>
       </div>
       <form id="formulario">
         <label>
@@ -63,6 +63,97 @@
         </thead>
         <tbody id="lista"></tbody>
       </table>
+    </section>
+
+    <section id="panel-catalogos" class="panel panel-catalogos oculto">
+      <div class="barra-app">
+        <h2>Catálogos de inventario</h2>
+        <span id="rol-etiqueta" class="rol-etiqueta"></span>
+      </div>
+
+      <div class="catalogos-grid">
+        <div class="catalogo">
+          <div class="catalogo-titulo">
+            <h3>Categorías</h3>
+            <span class="ayuda">Agrupa los equipos por tipo.</span>
+          </div>
+
+          <form id="formulario-categoria" class="form-catalogo oculto">
+            <input id="categoria-id" type="hidden">
+            <label>
+              Nombre de la categoría
+              <input id="categoria-nombre" type="text" required maxlength="120" placeholder="Proyección">
+            </label>
+            <div class="acciones-formulario">
+              <button id="boton-guardar-categoria" type="submit">Guardar categoría</button>
+              <button id="boton-cancelar-categoria" class="boton-secundario" type="button">Cancelar</button>
+            </div>
+          </form>
+
+          <p id="mensaje-categorias" class="mensaje" role="status"></p>
+
+          <div class="tabla-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nombre</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="lista-categorias"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="catalogo">
+          <div class="catalogo-titulo">
+            <h3>Equipos</h3>
+            <span class="ayuda">Cada fila es una unidad física con código único.</span>
+          </div>
+
+          <form id="formulario-equipo" class="form-catalogo oculto">
+            <input id="equipo-id" type="hidden">
+            <label>
+              Código de inventario
+              <input id="equipo-codigo" type="text" required maxlength="50" placeholder="INV-001">
+            </label>
+            <label>
+              Nombre del equipo
+              <input id="equipo-nombre" type="text" required maxlength="120" placeholder="Proyector Sony">
+            </label>
+            <label>
+              Categoría
+              <select id="equipo-categoria" required>
+                <option value="">Selecciona una categoría</option>
+              </select>
+            </label>
+            <div class="acciones-formulario">
+              <button id="boton-guardar-equipo" type="submit">Guardar equipo</button>
+              <button id="boton-cancelar-equipo" class="boton-secundario" type="button">Cancelar</button>
+            </div>
+          </form>
+
+          <p id="mensaje-equipos" class="mensaje" role="status"></p>
+
+          <div class="tabla-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Código</th>
+                  <th>Nombre</th>
+                  <th>Categoría</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="lista-equipos"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
