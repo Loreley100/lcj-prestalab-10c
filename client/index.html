@@ -31,38 +31,47 @@
 
     <section id="panel-app" class="panel panel-formulario oculto">
       <div class="barra-app">
-        <h2>Registrar préstamo</h2>
+        <h2 id="titulo-prestamos">Registrar préstamo</h2>
         <button id="botonCerrarSesion" class="cerrar-sesion" type="button">Cerrar sesión</button>
       </div>
       <form id="formulario">
         <label>
           Equipo
-          <input id="equipo" name="equipo" type="text" required maxlength="120" placeholder="Proyector A">
+          <select id="equipo" name="equipo" required>
+            <option value="">Selecciona un equipo disponible</option>
+          </select>
         </label>
+        <p class="ayuda">Solo se muestran equipos activos y sin préstamo vigente.</p>
         <label>
           Persona responsable
           <input id="responsable" name="responsable" type="text" required maxlength="120" placeholder="Prueba local">
         </label>
         <button id="botonRegistrar" type="submit">Registrar préstamo</button>
       </form>
+      <p id="nota-solo-lectura" class="nota-solo-lectura oculto">
+        Como SuperAdmin puedes consultar el historial. Solo un encargado registra y devuelve préstamos.
+      </p>
       <p id="mensaje" class="mensaje" role="status"></p>
     </section>
 
     <section id="panel-lista" class="panel panel-lista oculto">
-      <h2>Préstamos registrados</h2>
+      <h2>Historial de préstamos</h2>
       <div id="cargando" class="cargando">Cargando préstamos...</div>
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Equipo</th>
-            <th>Responsable</th>
-            <th>Estado</th>
-            <th>Acción</th>
-          </tr>
-        </thead>
-        <tbody id="lista"></tbody>
-      </table>
+      <div class="tabla-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Equipo</th>
+              <th>Responsable</th>
+              <th>Registrado por</th>
+              <th>Estado</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="lista"></tbody>
+        </table>
+      </div>
     </section>
 
     <section id="panel-catalogos" class="panel panel-catalogos oculto">

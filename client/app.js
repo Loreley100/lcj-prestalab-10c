@@ -7,6 +7,7 @@ let token = null;
 let rolActual = null;
 let categorias = [];
 let equipos = [];
+let prestamos = [];
 
 const panelLogin = document.getElementById('panel-login');
 const panelApp = document.getElementById('panel-app');
@@ -20,10 +21,12 @@ const botonLogin = document.getElementById('botonLogin');
 const mensajeLogin = document.getElementById('mensaje-login');
 
 const formulario = document.getElementById('formulario');
-const equipoInput = document.getElementById('equipo');
+const equipoSelect = document.getElementById('equipo');
 const responsableInput = document.getElementById('responsable');
 const botonRegistrar = document.getElementById('botonRegistrar');
 const botonCerrarSesion = document.getElementById('botonCerrarSesion');
+const tituloPrestamos = document.getElementById('titulo-prestamos');
+const notaSoloLectura = document.getElementById('nota-solo-lectura');
 const mensaje = document.getElementById('mensaje');
 const cargando = document.getElementById('cargando');
 const lista = document.getElementById('lista');
@@ -54,6 +57,10 @@ function esSuperadmin() {
   return rolActual === 'SUPERADMIN';
 }
 
+function esEncargado() {
+  return rolActual === 'ENCARGADO';
+}
+
 function mostrarMensaje(elemento, texto, tipo) {
   elemento.textContent = texto;
   elemento.className = 'mensaje' + (tipo ? ' ' + tipo : '');
@@ -72,6 +79,7 @@ function mostrarLogin() {
   rolActual = null;
   categorias = [];
   equipos = [];
+  prestamos = [];
   panelLogin.classList.remove('oculto');
   panelApp.classList.add('oculto');
   panelLista.classList.add('oculto');
@@ -85,12 +93,17 @@ function mostrarLogin() {
 }
 
 function mostrarApp() {
+  const encargado = esEncargado();
+
   panelLogin.classList.add('oculto');
   panelApp.classList.remove('oculto');
   panelLista.classList.remove('oculto');
   panelCatalogos.classList.remove('oculto');
 
-  rolEtiqueta.textContent = rolActual === 'SUPERADMIN' ? 'SuperAdmin' : 'Encargado';
+  rolEtiqueta.textContent = esSuperadmin() ? 'SuperAdmin' : 'Encargado';
+  tituloPrestamos.textContent = encargado ? 'Registrar préstamo' : 'Consulta de préstamos';
+  formulario.classList.toggle('oculto', !encargado);
+  notaSoloLectura.classList.toggle('oculto', encargado);
 
   formularioCategoria.classList.toggle('oculto', !esSuperadmin());
   formularioEquipo.classList.toggle('oculto', !esSuperadmin());
@@ -134,9 +147,10 @@ async function cargarPrestamos() {
   lista.innerHTML = '';
   try {
     const respuesta = await fetch(API_PRESTAMOS, { headers: headersConToken() });
-    const prestamos = await manejarRespuesta(respuesta, true);
+    prestamos = await manejarRespuesta(respuesta, true);
     renderizar(prestamos);
     cargando.style.display = 'none';
+    actualizarSelectorEquipos();
   } catch (error) {
     if (error.message !== 'No autorizado') {
       cargando.textContent = 'Error al cargar los préstamos.';
@@ -145,8 +159,26 @@ async function cargarPrestamos() {
   }
 }
 
+function textoEquipo(prestamo) {
+  if (prestamo.equipoCodigo) {
+    return `${prestamo.equipo} (${prestamo.equipoCodigo})`;
+  }
+  return prestamo.equipo;
+}
+
 function renderizar(prestamos) {
   lista.innerHTML = '';
+  if (prestamos.length === 0) {
+    const fila = document.createElement('tr');
+    const celda = document.createElement('td');
+    celda.colSpan = 6;
+    celda.className = 'texto-tenue';
+    celda.textContent = 'No hay préstamos registrados.';
+    fila.appendChild(celda);
+    lista.appendChild(fila);
+    return;
+  }
+
   prestamos.forEach((prestamo) => {
     const fila = document.createElement('tr');
 
@@ -155,12 +187,25 @@ function renderizar(prestamos) {
     fila.appendChild(id);
 
     const equipo = document.createElement('td');
-    equipo.textContent = prestamo.equipo;
+    equipo.textContent = textoEquipo(prestamo);
+    if (!prestamo.equipoId) {
+      const marca = document.createElement('span');
+      marca.className = 'marca-historico';
+      marca.textContent = ' histórico';
+      equipo.appendChild(marca);
+    }
     fila.appendChild(equipo);
 
     const responsable = document.createElement('td');
     responsable.textContent = prestamo.responsable;
     fila.appendChild(responsable);
+
+    const registradoPor = document.createElement('td');
+    registradoPor.textContent = prestamo.registradoPor || '—';
+    if (!prestamo.registradoPor) {
+      registradoPor.className = 'texto-tenue';
+    }
+    fila.appendChild(registradoPor);
 
     const estado = document.createElement('td');
     estado.textContent = prestamo.estado === 'DEVUELTO' ? 'Devuelto' : 'Prestado';
@@ -168,19 +213,60 @@ function renderizar(prestamos) {
     fila.appendChild(estado);
 
     const accion = document.createElement('td');
-    if (prestamo.estado !== 'DEVUELTO') {
+    if (esEncargado() && prestamo.estado !== 'DEVUELTO') {
       const boton = document.createElement('button');
       boton.type = 'button';
+      boton.className = 'boton-pequeno';
       boton.textContent = 'Marcar devuelto';
       boton.addEventListener('click', () => devolverPrestamo(prestamo.id, boton));
       accion.appendChild(boton);
     } else {
-      accion.textContent = 'Devuelto';
+      accion.textContent = '—';
+      accion.className = 'texto-tenue';
     }
     fila.appendChild(accion);
 
     lista.appendChild(fila);
   });
+}
+
+function actualizarSelectorEquipos() {
+  if (!equipoSelect) {
+    return;
+  }
+  const seleccionado = equipoSelect.value;
+  const ocupados = new Set(
+    prestamos
+      .filter((p) => p.estado !== 'DEVUELTO' && p.equipoId != null)
+      .map((p) => p.equipoId)
+  );
+  const disponibles = equipos.filter((e) => e.activo && !ocupados.has(e.id));
+
+  equipoSelect.innerHTML = '';
+  const inicial = document.createElement('option');
+  inicial.value = '';
+
+  if (disponibles.length === 0) {
+    inicial.textContent = 'No hay equipos disponibles';
+    equipoSelect.appendChild(inicial);
+    equipoSelect.disabled = true;
+    return;
+  }
+
+  equipoSelect.disabled = false;
+  inicial.textContent = 'Selecciona un equipo disponible';
+  equipoSelect.appendChild(inicial);
+
+  disponibles.forEach((equipo) => {
+    const opcion = document.createElement('option');
+    opcion.value = equipo.id;
+    opcion.textContent = `${equipo.nombre} — ${equipo.codigoInventario}`;
+    equipoSelect.appendChild(opcion);
+  });
+
+  if (seleccionado && disponibles.some((e) => String(e.id) === seleccionado)) {
+    equipoSelect.value = seleccionado;
+  }
 }
 
 async function devolverPrestamo(id, boton) {
@@ -191,7 +277,9 @@ async function devolverPrestamo(id, boton) {
       headers: headersConToken()
     });
     await manejarRespuesta(respuesta, false);
+    mostrarMensaje(mensaje, 'Préstamo devuelto correctamente.', 'exito');
     await cargarPrestamos();
+    await cargarEquipos();
   } catch (error) {
     if (error.message !== 'No autorizado') {
       mostrarMensaje(mensaje, error.message, 'error');
@@ -244,6 +332,7 @@ async function cargarEquipos() {
     const respuesta = await fetch(API_EQUIPOS, { headers: headersConToken() });
     equipos = await manejarRespuesta(respuesta, true);
     renderEquipos();
+    actualizarSelectorEquipos();
   } catch (error) {
     if (error.message !== 'No autorizado') {
       mostrarMensaje(mensajeEquipos, 'Error al cargar los equipos: ' + error.message, 'error');
@@ -589,10 +678,10 @@ formulario.addEventListener('submit', async (evento) => {
     return;
   }
 
-  const equipo = equipoInput.value.trim();
+  const equipoIdSeleccionado = equipoSelect.value;
   const responsable = responsableInput.value.trim();
-  if (!equipo || !responsable) {
-    mostrarMensaje(mensaje, 'Completa equipo y responsable.', 'error');
+  if (!equipoIdSeleccionado || !responsable) {
+    mostrarMensaje(mensaje, 'Selecciona un equipo y escribe la persona responsable.', 'error');
     return;
   }
 
@@ -604,7 +693,10 @@ formulario.addEventListener('submit', async (evento) => {
     const respuesta = await fetch(API_PRESTAMOS, {
       method: 'POST',
       headers: headersConToken(),
-      body: JSON.stringify({ equipo, responsable })
+      body: JSON.stringify({
+        equipoId: Number(equipoIdSeleccionado),
+        responsable
+      })
     });
 
     const data = await manejarRespuesta(respuesta, true);
@@ -612,10 +704,13 @@ formulario.addEventListener('submit', async (evento) => {
       mostrarMensaje(mensaje, 'Préstamo registrado correctamente.', 'exito');
       formulario.reset();
       await cargarPrestamos();
+      await cargarEquipos();
     }
   } catch (error) {
     if (error.message !== 'No autorizado') {
       mostrarMensaje(mensaje, error.message, 'error');
+      await cargarPrestamos();
+      await cargarEquipos();
     }
   } finally {
     enviando = false;

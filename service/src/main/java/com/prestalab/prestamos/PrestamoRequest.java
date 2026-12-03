@@ -1,21 +1,22 @@
 package com.prestalab.prestamos;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 public class PrestamoRequest {
 
-    @NotBlank(message = "El equipo es obligatorio")
-    private String equipo;
+    @NotNull(message = "El equipo es obligatorio")
+    private Long equipoId;
 
     @NotBlank(message = "La persona responsable es obligatoria")
     private String responsable;
 
-    public String getEquipo() {
-        return equipo;
+    public Long getEquipoId() {
+        return equipoId;
     }
 
-    public void setEquipo(String equipo) {
-        this.equipo = equipo;
+    public void setEquipoId(Long equipoId) {
+        this.equipoId = equipoId;
     }
 
     public String getResponsable() {

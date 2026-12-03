@@ -24,18 +24,18 @@ public class PrestamoController {
     }
 
     @GetMapping
-    public List<Prestamo> listar() {
+    public List<PrestamoResponse> listar() {
         return service.listar();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Prestamo crear(@Valid @RequestBody PrestamoRequest request) {
+    public PrestamoResponse crear(@Valid @RequestBody PrestamoRequest request) {
         return service.crear(request);
     }
 
     @PatchMapping("/{id}/devolucion")
-    public Prestamo devolver(@PathVariable Long id) {
+    public PrestamoResponse devolver(@PathVariable Long id) {
         return service.devolver(id);
     }
 }

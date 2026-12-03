@@ -1,6 +1,7 @@
 package com.prestalab.prestamos;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -17,45 +18,82 @@ import java.util.stream.Collectors;
 public class PrestamoService {
 
     private final PrestamoRepository repository;
+    private final EquipoRepository equipoRepository;
 
-    public PrestamoService(PrestamoRepository repository) {
+    public PrestamoService(PrestamoRepository repository, EquipoRepository equipoRepository) {
         this.repository = repository;
+        this.equipoRepository = equipoRepository;
     }
 
-    private void requireAuthenticated() {
+    private Authentication requireAuthenticated() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             throw new AuthenticationException("Se requiere autenticación") {
             };
         }
+        return auth;
     }
 
-    public List<Prestamo> listar() {
+    private void requireEncargado() {
+        Authentication auth = requireAuthenticated();
+        boolean esEncargado = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ENCARGADO"));
+        if (!esEncargado) {
+            throw new AccessDeniedException("Solo un encargado puede operar préstamos");
+        }
+    }
+
+    public List<PrestamoResponse> listar() {
         requireAuthenticated();
         return repository.findAll().stream()
                 .sorted(Comparator.comparing(Prestamo::getId))
+                .map(PrestamoResponse::new)
                 .collect(Collectors.toList());
     }
 
     @Transactional
-    public Prestamo crear(PrestamoRequest request) {
-        requireAuthenticated();
-        Prestamo prestamo = new Prestamo(
-                request.getEquipo().trim(),
-                request.getResponsable().trim()
-        );
-        return repository.save(prestamo);
+    public PrestamoResponse crear(PrestamoRequest request) {
+        requireEncargado();
+
+        String responsable = request.getResponsable().trim();
+        if (responsable.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La persona responsable es obligatoria");
+        }
+
+        // Bloqueo de la fila del equipo: las altas simultáneas del mismo equipo
+        // se serializan y la segunda ya ve el préstamo activo de la primera.
+        Equipo equipo = equipoRepository.findByIdForUpdate(request.getEquipoId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Equipo no encontrado"));
+
+        if (!equipo.isActivo()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El equipo está dado de baja y no se puede prestar");
+        }
+
+        if (repository.existsByEquipoRefIdAndEstado(equipo.getId(), "PRESTADO")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El equipo ya tiene un préstamo activo");
+        }
+
+        String usuario = requireAuthenticated().getName();
+        Prestamo prestamo = new Prestamo(equipo, responsable, usuario);
+        prestamo = repository.saveAndFlush(prestamo);
+        return new PrestamoResponse(prestamo);
     }
 
     @Transactional
-    public Prestamo devolver(Long id) {
-        requireAuthenticated();
+    public PrestamoResponse devolver(Long id) {
+        requireEncargado();
+
         Prestamo prestamo = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Préstamo no encontrado"));
+
+        // Idempotente: repetir la devolución deja el préstamo en DEVUELTO.
         if (!"DEVUELTO".equals(prestamo.getEstado())) {
             prestamo.setEstado("DEVUELTO");
-            prestamo = repository.save(prestamo);
+            prestamo = repository.saveAndFlush(prestamo);
         }
-        return prestamo;
+        return new PrestamoResponse(prestamo);
     }
 }

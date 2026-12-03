@@ -117,7 +117,8 @@ public class EquipoService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El equipo ya está dado de baja");
         }
 
-        boolean prestamoActivo = prestamoRepository.existsByEquipoIgnoreCaseAndEstado(equipo.getNombre(), "PRESTADO");
+        boolean prestamoActivo = prestamoRepository.existsByEquipoRefIdAndEstado(equipo.getId(), "PRESTADO")
+                || prestamoRepository.existsByEquipoIgnoreCaseAndEstado(equipo.getNombre(), "PRESTADO");
         if (prestamoActivo) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "No se puede dar de baja el equipo porque tiene un préstamo activo. Devuélvalo primero.");

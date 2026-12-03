@@ -73,11 +73,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/prestamos/**", "/categorias/**", "/equipos/**")
                         .hasAnyRole("SUPERADMIN", "ENCARGADO")
-                        // Operación de préstamos: ambos roles autenticados.
+                        // Registrar y devolver préstamos: solo ENCARGADO.
+                        // El SuperAdmin conserva la consulta del historial (GET).
                         .requestMatchers(HttpMethod.POST, "/prestamos/**")
-                        .hasAnyRole("SUPERADMIN", "ENCARGADO")
+                        .hasRole("ENCARGADO")
                         .requestMatchers(HttpMethod.PATCH, "/prestamos/**")
-                        .hasAnyRole("SUPERADMIN", "ENCARGADO")
+                        .hasRole("ENCARGADO")
                         // Altas, cambios y bajas de catálogos: solo SUPERADMIN.
                         .requestMatchers(HttpMethod.POST, "/categorias/**", "/equipos/**")
                         .hasRole("SUPERADMIN")

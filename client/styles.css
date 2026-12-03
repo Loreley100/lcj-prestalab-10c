@@ -54,6 +54,10 @@ body {
   align-items: start;
 }
 
+.contenedor > * {
+  min-width: 0;
+}
+
 .panel {
   background: var(--tarjeta);
   border: 1px solid var(--borde);
@@ -214,6 +218,10 @@ th {
   margin-top: 0.5rem;
 }
 
+.catalogos-grid > * {
+  min-width: 0;
+}
+
 .catalogo h3 {
   margin: 0;
   font-size: 1.05rem;
@@ -285,6 +293,7 @@ button.boton-peligro:hover {
 
 .tabla-scroll {
   overflow-x: auto;
+  max-width: 100%;
 }
 
 .acciones-tabla {
@@ -317,9 +326,33 @@ button.boton-peligro:hover {
   color: #6b7280;
 }
 
+.nota-solo-lectura {
+  margin: 0.85rem 0 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: var(--primario-oscuro);
+  font-size: 0.92rem;
+}
+
+.marca-historico {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: #e5e7eb;
+  color: #4b5563;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
 @media (max-width: 760px) {
   .contenedor {
     grid-template-columns: 1fr;
+    padding: 1rem 0.75rem 1.5rem;
   }
 
   .catalogos-grid {
@@ -334,5 +367,13 @@ button.boton-peligro:hover {
 
   .barra-app button.cerrar-sesion {
     align-self: flex-end;
+  }
+
+  .panel-lista table {
+    min-width: 640px;
+  }
+
+  .catalogo table {
+    min-width: 520px;
   }
 }
