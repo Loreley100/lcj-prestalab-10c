@@ -1,34 +1,168 @@
 # PrestaLab
 
-Aplicacion para registrar prestamos de equipo de laboratorio. Una sola pantalla en espanol: captura equipo y persona responsable, lista todos los prestamos y permite marcar uno como devuelto.
+Registro de préstamos de equipos de laboratorio con catálogo de categorías y equipos. Cliente web en español, API Spring Boot y MySQL. El rol se determina en el servidor a partir del usuario autenticado.
 
 ## Stack
 
 - Cliente: HTML, CSS y JavaScript vanilla servido por Nginx.
-- API: Spring Boot 3.3.5, Maven, Java 21, Spring Web, Spring Data JPA, MySQL Connector/J 8.4.0.
+- API: Spring Boot 3.3.5, Java 21, Spring Web, Spring Data JPA, Spring Security, JWT (jjwt), Flyway.
 - Base de datos: MySQL 8.0.
-- Orquestacion: Docker Compose, proyecto `lcj-prestalab`.
+- Orquestación: Docker Compose, proyecto `lcj-prestalab`.
 
-## Arranque local en PowerShell
+## Requisitos
 
-Desde la raiz del repositorio:
+- Docker Desktop con Docker Compose v2.
+- PowerShell 5.1 o superior.
+- `curl.exe` (incluido en Windows 10/11).
+
+## Reproducción local en PowerShell
+
+Desde la raíz del repositorio:
 
 ```powershell
 Copy-Item .env.example .env
+# Editar .env con valores locales. No versionar .env.
 docker compose config --quiet
 docker compose up -d --build
 docker compose ps
 ```
 
-Abre `http://localhost:5181/prestamos/`. La primera vez se muestra el formulario de inicio de sesion.
+Abrir: `http://localhost:5181/prestamos/`
 
-Prueba rapida de la API por el mismo origen:
+Las migraciones Flyway (`V1`, `V2`, `V3`) se aplican solas al arrancar la API. Funcionan tanto en un volumen existente como en una base vacía.
+
+## Rutas reales
+
+| Elemento | URL |
+|---|---|
+| Frontend local | `http://localhost:5181/prestamos/` |
+| API a través de Nginx | `http://localhost:5181/prestamos-api/` |
+| Login | `POST /prestamos-api/auth/login` |
+| Préstamos | `GET/POST /prestamos-api/prestamos` |
+| Devolución | `PATCH /prestamos-api/prestamos/{id}/devolucion` |
+| Categorías | `GET/POST /prestamos-api/categorias`, `GET/PUT/DELETE /prestamos-api/categorias/{id}` |
+| Equipos | `GET/POST /prestamos-api/equipos`, `GET/PUT/DELETE /prestamos-api/equipos/{id}` |
+| API directa (solo depuración) | `http://localhost:8091/prestamos` |
+
+Nginx elimina el prefijo `/prestamos-api/` antes de enviar la solicitud a la API.
+
+## Puertos
+
+| Servicio | Puerto host | Puerto contenedor |
+|---|---:|---:|
+| prestamos-web | 5181 (`WEB_PORT`) | 80 |
+| prestamos-api | 8091 (`API_PORT`) | 8080 |
+| prestamos-db | no publicado | 3306 |
+
+## Variables por nombre
+
+Todas se definen en `.env` (ignorado por Git). En Jenkins se cargan como Secret file.
+
+| Variable | Uso |
+|---|---|
+| `WEB_PORT` | Puerto publicado del cliente |
+| `API_PORT` | Puerto publicado de la API |
+| `DB_NAME` | Nombre de la base de datos |
+| `DB_USER` | Usuario de aplicación de MySQL |
+| `DB_PASSWORD` | Clave del usuario de aplicación |
+| `DB_ROOT_PASSWORD` | Clave root de MySQL |
+| `DB_HOST` | Host interno de MySQL (`prestamos-db`) |
+| `DB_PORT` | Puerto interno de MySQL (`3306`) |
+| `JWT_SECRET` | Secreto para firmar los JWT |
+| `JWT_EXPIRATION_MS` | Vigencia del token en milisegundos |
+| `PRESTALAB_SUPERADMIN_USERNAME` | Usuario SUPERADMIN |
+| `PRESTALAB_SUPERADMIN_PASSWORD` | Clave del SUPERADMIN |
+| `PRESTALAB_ENCARGADO_USERNAME` | Usuario ENCARGADO |
+| `PRESTALAB_ENCARGADO_PASSWORD` | Clave del ENCARGADO |
+
+Los usuarios iniciales se crean o actualizan de forma idempotente al arrancar: reiniciar no duplica filas en `usuarios`.
+
+## Matriz de permisos
+
+| Ruta | Método | Sin token | ENCARGADO | SUPERADMIN |
+|---|---|---:|---:|---:|
+| `/auth/login` | POST | 200 con credenciales válidas | 200 | 200 |
+| `/prestamos` | GET | 401 | 200 | 200 |
+| `/prestamos` | POST | 401 | 201 | 403 |
+| `/prestamos/{id}/devolucion` | PATCH | 401 | 200 (idempotente) | 403 |
+| `/categorias`, `/equipos` | GET | 401 | 200 | 200 |
+| `/categorias`, `/equipos` | POST/PUT/DELETE | 401 | 403 | 201/200/204 |
+
+Criterios de error:
+
+- **401**: credenciales incorrectas, token ausente, inválido, manipulado o expirado.
+- **403**: usuario autenticado sin permiso para la operación.
+- **400**: validación de entradas.
+- **404**: recurso inexistente.
+- **409**: conflicto de negocio (duplicados, equipo de baja, préstamo activo, categoría con equipos activos).
+
+## Prueba por rol en PowerShell
+
+Definir la URL base y cargar las credenciales desde el entorno de la sesión (sin imprimirlas):
 
 ```powershell
-curl.exe -i http://localhost:5181/prestamos-api/prestamos
+$base = 'http://localhost:5181/prestamos-api'
+# Asignar en la sesión los valores leídos de .env, por ejemplo:
+# $env:PRESTALAB_SUPERADMIN_USERNAME / _PASSWORD
+# $env:PRESTALAB_ENCARGADO_USERNAME / _PASSWORD
 ```
 
-## Detener y retomar
+Login y consulta:
+
+```powershell
+$body = @{ username = $env:PRESTALAB_SUPERADMIN_USERNAME; password = $env:PRESTALAB_SUPERADMIN_PASSWORD } | ConvertTo-Json
+$sa = Invoke-RestMethod -Method Post -Uri "$base/auth/login" -ContentType 'application/json' -Body $body
+$hSa = @{ Authorization = "Bearer $($sa.token)" }
+Invoke-RestMethod -Uri "$base/prestamos" -Headers $hSa
+```
+
+Verificar que un GET protegido sin token devuelve 401:
+
+```powershell
+curl.exe -s -o NUL -w "%{http_code}`n" "$base/prestamos"
+```
+
+Crear un préstamo con ENCARGADO (requiere un `equipoId` activo y disponible):
+
+```powershell
+$bodyEn = @{ username = $env:PRESTALAB_ENCARGADO_USERNAME; password = $env:PRESTALAB_ENCARGADO_PASSWORD } | ConvertTo-Json
+$en = Invoke-RestMethod -Method Post -Uri "$base/auth/login" -ContentType 'application/json' -Body $bodyEn
+$hEn = @{ Authorization = "Bearer $($en.token)" }
+$prestamo = @{ equipoId = 1; responsable = 'Responsable de prueba' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$base/prestamos" -Headers $hEn -ContentType 'application/json' -Body $prestamo
+```
+
+Comprobar que el ENCARGADO no administra catálogos (403):
+
+```powershell
+Invoke-WebRequest -Method Post -Uri "$base/categorias" -Headers $hEn -ContentType 'application/json' -Body (@{ nombre = 'X' } | ConvertTo-Json)
+```
+
+Comprobar que el SUPERADMIN no devuelve préstamos (403):
+
+```powershell
+Invoke-WebRequest -Method Patch -Uri "$base/prestamos/3/devolucion" -Headers $hSa
+```
+
+Usar `-SkipHttpErrorCheck` si la versión de PowerShell lo admite, o revisar el código con `curl.exe -i`.
+
+## Flujo de catálogos y préstamos
+
+1. El SUPERADMIN crea categorías y equipos (código de inventario único).
+2. El ENCARGADO registra un préstamo eligiendo un equipo activo y sin préstamo vigente. El servidor guarda el `equipoId` y el usuario autenticado en `registrado_por`.
+3. Un segundo préstamo activo del mismo equipo devuelve 409. La transacción bloquea la fila del equipo y además existe un índice único de préstamo activo en MySQL.
+4. La devolución es idempotente: repetirla responde 200 y deja el préstamo en `DEVUELTO`.
+5. El equipo vuelve a estar disponible al devolverlo y desaparece del selector mientras está prestado.
+6. El SUPERADMIN consulta el historial; no registra ni devuelve préstamos.
+
+## Datos históricos y baja de equipos
+
+- Los préstamos nuevos exigen `equipo_id` válido.
+- Los préstamos anteriores a la migración conservan su texto, ID, responsable y estado, con `equipo_id = NULL`.
+- La baja de un equipo solo se bloquea por un préstamo activo **enlazado por `equipo_id`**. No se atribuye un préstamo histórico a una unidad física por coincidencia de nombre: dos filas “Proyector A” pueden ser equipos distintos. Los históricos no reciben referencias inventadas.
+- La baja es lógica (`activo = 0`, `fecha_baja`) y conserva el historial.
+
+## Persistencia y procedimiento de laboratorio
 
 Detener sin borrar datos:
 
@@ -36,114 +170,68 @@ Detener sin borrar datos:
 docker compose down
 ```
 
-Retomar conservando el volumen de MySQL:
+Retomar conservando el volumen:
 
 ```powershell
 docker compose up -d
 ```
 
-No uses `docker compose down -v` para las pruebas de persistencia.
+Verificar persistencia (usuarios, equipo, préstamo y estado):
 
-## Variables y puertos
+```powershell
+docker compose exec -T prestamos-db mysql -uroot -p"$env:DB_ROOT_PASSWORD" prestamos_db -e "SELECT id,username,rol FROM usuarios; SELECT id,codigo_inventario,nombre,activo FROM equipos; SELECT id,equipo,responsable,estado,equipo_id FROM prestamos;"
+```
 
-Puertos propuestos y efectivos en esta entrega:
+No usar `docker compose down -v` sobre el proyecto principal.
 
-| Servicio | Puerto host | Puerto contenedor |
+Arranque desde cero aislado (proyecto, volumen y puertos propios):
+
+```powershell
+$env:WEB_PORT = '5281'
+$env:API_PORT = '8191'
+docker compose -p prestalab-review-test up -d --build
+docker compose -p prestalab-review-test ps
+# Probar en http://localhost:5281/prestamos/
+docker compose -p prestalab-review-test down -v
+```
+
+El proyecto aislado crea el volumen `prestalab-review-test_prestamos_db_data` y no toca `lcj-prestalab_prestamos_db_data`.
+
+## Respaldo y secretos
+
+- `.env` está en `.gitignore`; nunca se versiona.
+- `.env.example` solo contiene placeholders.
+- El respaldo local de MySQL vive fuera del repositorio, en `%TEMP%\opencode\prestalab-backups\`.
+- No se versionan archivos `*.sql` de respaldo, `*.bak`, `*.dump` ni credenciales.
+
+## Jenkins actual y configuración para dos ambientes
+
+Estado actual de `Jenkinsfile`:
+
+- Usa `credentials('prestalab-env')`, que expone un **archivo** en `ENV_FILE`; no exporta variables al shell.
+- Compone siempre con `-p lcj-prestalab`, por lo que no distingue ambientes.
+- La verificación de login usa `${PRESTALAB_SUPERADMIN_USERNAME}` y `${PRESTALAB_SUPERADMIN_PASSWORD}` dentro de `sh`, pero esas variables no se cargan en el pipeline. Además el JSON entre comillas es frágil.
+- La ruta probada es `http://localhost/prestamos-api/auth/login` desde el contenedor web (válida por el proxy Nginx).
+
+Pendiente para dos ambientes (test/producción):
+
+1. Crear credenciales separadas, por ejemplo `prestalab-test-env` y `prestalab-prod-env`, con Secret file distinto por ambiente.
+2. Usar proyectos Compose distintos (`lcj-prestalab-test`, `lcj-prestalab-prod`), volúmenes y puertos distintos.
+3. Parametrizar el pipeline por ambiente y rama; no hardcodear `lcj-prestalab`.
+4. Exportar el Secret file antes de las pruebas (`set -a; . "$ENV_FILE"; set +a`) o leer usuario/clave de forma segura; no interpolar secretos en JSON inline.
+5. Configurar destino EC2, SSH/agent, Nginx compartido, TLS, DNS y respaldos por ambiente.
+
+## Pruebas locales vs. solo EC2
+
+| Verificación | Local | EC2 |
 |---|---:|---:|
-| prestamos-web | 5181 | 80 |
-| prestamos-api | 8091 | 8080 |
-| prestamos-db | no publicado | 3306 |
-
-Variables de `.env` y del Secret file de Jenkins:
-
-| Variable | Ejemplo | Uso |
-|---|---|---|
-| WEB_PORT | 5181 | Puerto publicado del cliente |
-| API_PORT | 8091 | Puerto publicado de la API |
-| DB_NAME | prestamos_db | Nombre de la base de datos |
-| DB_USER | prestamos_app | Usuario de aplicacion de MySQL |
-| DB_PASSWORD | valor secreto | Clave del usuario de aplicacion |
-| DB_ROOT_PASSWORD | valor secreto | Clave root de MySQL |
-| DB_HOST | prestamos-db | Host interno de MySQL |
-| DB_PORT | 3306 | Puerto interno de MySQL |
-| JWT_SECRET | valor secreto | Secreto para firmar JWT (generado si falta) |
-| JWT_EXPIRATION_MS | 3600000 | Expiracion del token en milisegundos |
-| PRESTALAB_SUPERADMIN_USERNAME | superadmin | Usuario SUPERADMIN creado idempotentemente |
-| PRESTALAB_SUPERADMIN_PASSWORD | valor secreto | Clave del usuario SUPERADMIN |
-| PRESTALAB_ENCARGADO_USERNAME | encargado | Usuario ENCARGADO creado idempotentemente |
-| PRESTALAB_ENCARGADO_PASSWORD | valor secreto | Clave del usuario ENCARGADO |
-
-## Rutas para fase 2
-
-| Elemento | Valor |
-|---|---|
-| Frontend local | `http://localhost:5181/prestamos/` |
-| API por Nginx cliente | `http://localhost:5181/prestamos-api/prestamos` |
-| API directa local | `http://localhost:8091/prestamos` |
-| Ruta HTTPS sugerida frontend | `/prestamos/` |
-| Ruta HTTPS sugerida API | `/prestamos-api/` |
-| Base de datos | `prestamos_db` |
-| Volumen Compose | `lcj-prestalab_prestamos_db_data` |
-| Proyecto Compose | `lcj-prestalab` |
-
-## Autenticacion
-
-La API esta protegida con Spring Security + JWT (BCrypt). Hay dos roles creados de forma idempotente desde variables de entorno:
-
-- `SUPERADMIN`: acceso completo a prestamos.
-- `ENCARGADO`: acceso completo a prestamos.
-
-Flujo en el navegador:
-
-1. Abre `http://localhost:5181/prestamos/`. Se muestra el formulario de login.
-2. Ingresa usuario y contraseña (de `.env` o del Secret file de Jenkins).
-3. Al iniciar sesion se obtiene un JWT que se guarda en memoria de la pagina y se envia como `Authorization: Bearer <token>` en cada llamada a `/prestamos-api/`.
-4. Las operaciones de prestamo (listar, crear, devolver) requieren autenticacion.
-5. Cerrar sesion limpia el token y vuelve al login. Si el token caduca o es invalido, la app vuelve al login automaticamente.
-
-Consulta localmente estas variables para iniciar sesion:
-
-| Variable | Donde verla |
-|---|---|
-| PRESTALAB_SUPERADMIN_USERNAME | `.env` (clave ignorada) |
-| PRESTALAB_SUPERADMIN_PASSWORD | `.env` (clave ignorada) |
-| PRESTALAB_ENCARGADO_USERNAME | `.env` (clave ignorada) |
-| PRESTALAB_ENCARGADO_PASSWORD | `.env` (clave ignorada) |
-
-No se imprimen claves ni tokens. El rol lo determina el servidor; el cliente no puede asignarlo.
-
-## Credenciales y configuracion para Jenkins y Nginx en fase 2
-
-- Jenkins: crear Secret file con ID `prestalab-env` usando el contenido completo de `.env`.
-- Jenkins: Pipeline script from SCM, rama `test`, Script Path `Jenkinsfile`.
-- Jenkins: el agente debe tener Docker y Compose; el pipeline ejecuta `docker compose --env-file "$ENV_FILE" -p lcj-prestalab`.
-- Nginx compartido: registrar `/prestamos/` hacia el host o servicio web y `/prestamos-api/` hacia la API, quitando el prefijo API.
-- No publicar MySQL ni los puertos internos de la API en la instancia.
-
-## Lo probado localmente
-
-- `docker compose config --quiet`.
-- Construccion y arranque de los tres servicios.
-- Lista inicial vacia.
-- Alta valida con HTTP 201.
-- Consulta del ID asignado.
-- Marcado como devuelto con HTTP 200.
-- Repeticion de devolucion conserva el estado.
-- Rechazo de entrada vacia con HTTP 400.
-- ID inexistente con HTTP 404.
-- Persistencia tras `docker compose down` y `docker compose up -d`.
-- Carga de JS y CSS desde `/prestamos/`.
-- Login SUPERADMIN y ENCARGADO con HTTP 200 y rol correcto.
-- Credenciales incorrectas rechazadas (HTTP 403).
-- Ruta protegida sin token rechazada (HTTP 403).
-- Token invalido rechazado (HTTP 403).
-- Alta de prestamo con token: HTTP 201.
-- Devolucion de prestamo con token: HTTP 200.
-- Cierre de sesion y vuelta al login desde el navegador.
-
-## Preparado para EC2 pero no probado en esta entrega
-
-- Jenkinsfile declarativo.
-- Rutas HTTPS y Nginx compartido.
-- Publicacion en GitHub y PR hacia `test`.
-- Despliegue real en EC2.
+| Login, 401/403, token firmado y expiración | Sí | Pendiente |
+| Matriz de permisos y CRUD de catálogos | Sí | Pendiente |
+| Flujo ENCARGADO y devolución idempotente | Sí | Pendiente |
+| Concurrencia (201 + 409) y restricción única | Sí | Pendiente |
+| Persistencia tras `down`/`up` sin volumen | Sí | Pendiente |
+| Arranque desde cero aislado (proyecto/puertos/volumen) | Sí | Pendiente |
+| UI por rol y pantalla estrecha | Sí | Pendiente |
+| Nginx compartido, HTTPS, DNS y despliegue EC2 | No | Pendiente |
+| Jenkins con dos ambientes y credenciales separadas | No | Pendiente |
+| Respaldo/restauración automatizada en EC2 | No | Pendiente |

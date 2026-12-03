@@ -117,8 +117,10 @@ public class EquipoService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El equipo ya está dado de baja");
         }
 
-        boolean prestamoActivo = prestamoRepository.existsByEquipoRefIdAndEstado(equipo.getId(), "PRESTADO")
-                || prestamoRepository.existsByEquipoIgnoreCaseAndEstado(equipo.getNombre(), "PRESTADO");
+        // Solo bloquea un préstamo realmente enlazado a esta unidad fisica.
+        // Los prestamos historicos sin equipo_id no se atribuyen por nombre:
+        // un mismo texto ("Proyector A") no prueba que sea esta unidad concreta.
+        boolean prestamoActivo = prestamoRepository.existsByEquipoRefIdAndEstado(equipo.getId(), "PRESTADO");
         if (prestamoActivo) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "No se puede dar de baja el equipo porque tiene un préstamo activo. Devuélvalo primero.");
