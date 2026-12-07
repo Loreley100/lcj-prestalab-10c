@@ -34,14 +34,12 @@
                         env.EXPECTED_BRANCH = 'test'
                         env.VITE_BASE_PATH = '/test/prestamos/'
                         env.VITE_API_BASE_URL = '/test/prestamos-api/api/v1'
-                        env.WEB_PUBLIC_PATH = '/test/prestamos/'
                     } else if (target == 'prod') {
                         env.APP_ENV = 'prod'
                         env.CREDENTIAL_ID = 'prestalab-prod-env'
                         env.EXPECTED_BRANCH = 'prod'
                         env.VITE_BASE_PATH = '/prestamos/'
                         env.VITE_API_BASE_URL = '/prestamos-api/api/v1'
-                        env.WEB_PUBLIC_PATH = '/prestamos/'
                     } else {
                         error("No se pudo determinar ambiente (test/prod). Rama='${branch}', JOB_NAME='${env.JOB_NAME}', DEPLOY_ENV='${requested}'.")
                     }
@@ -156,7 +154,7 @@
         stage('Frontend (npm ci, lint, test, build)') {
             agent {
                 docker {
-                    image 'node:22-alpine'
+                    image 'node:24-alpine'
                     reuseNode true
                 }
             }
@@ -232,7 +230,7 @@
                         [ "$API_H" = "healthy" ] && [ "$WEB_H" = "healthy" ]
 
                         # Smoke HTTP interno (sin publicar puertos). No imprime secretos ni tokens.
-                        docker run --rm --network "container:${WEB_ID}" curlimages/curl:8.10.1 -fsS "http://localhost${WEB_PUBLIC_PATH}" >/dev/null
+                        docker run --rm --network "container:${WEB_ID}" curlimages/curl:8.10.1 -fsS "http://localhost/" >/dev/null
                         docker run --rm --network "container:${API_ID}" curlimages/curl:8.10.1 -fsS "http://localhost:8080/api/v1/actuator/health" | grep -q '"status":"UP"'
 
                         # Login autenticado: lee credenciales del secret file SIN imprimirlas.

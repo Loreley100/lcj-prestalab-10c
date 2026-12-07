@@ -62,6 +62,10 @@ services:
         GIT_SHA: ${GIT_SHA:-local}
     depends_on:
       - api
+    volumes:
+      # Nginx local separado: sirve /prestamos/ con proxy interno a la API.
+      # (El nginx.conf de la imagen de despliegue sirve desde la raiz, sin proxy.)
+      - ./client/nginx.local.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "${WEB_PORT:-5181}:80"
     healthcheck:

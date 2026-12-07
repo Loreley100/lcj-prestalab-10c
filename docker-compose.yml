@@ -57,7 +57,7 @@
         aliases:
           - ${WEB_ALIAS:?WEB_ALIAS es obligatorio}
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/prestamos/ || wget -q --spider http://127.0.0.1/test/prestamos/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5

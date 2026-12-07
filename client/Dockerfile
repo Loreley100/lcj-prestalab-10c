@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 
 ARG GIT_SHA=local
 ARG VITE_BASE_PATH=/prestamos/
@@ -20,6 +20,5 @@ FROM nginx:1.27-alpine
 
 ARG GIT_SHA=local
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html/prestamos/
-COPY --from=build /app/dist /usr/share/nginx/html/test/prestamos/
+COPY --from=build /app/dist /usr/share/nginx/html/
 LABEL org.opencontainers.image.revision=$GIT_SHA

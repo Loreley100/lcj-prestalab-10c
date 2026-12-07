@@ -286,7 +286,8 @@ Esta fase deja el repo listo para integración por el líder (infra compartida).
 - Dominio EC2 definitivo: `labconnect-10c.duckdns.org` (lo atiende el proxy compartido). Rutas: TEST `https://labconnect-10c.duckdns.org/test/prestamos/` y `https://labconnect-10c.duckdns.org/test/prestamos-api/api/v1`; PROD `https://labconnect-10c.duckdns.org/prestamos/` y `https://labconnect-10c.duckdns.org/prestamos-api/api/v1`.
 - Compose local (se conserva funcional): `docker-compose.local.yml` (MySQL local, web `5181`, API `8091`).
 - `ddl-auto=validate` en despliegue/local (validado por `application.yml` y override en compose); migraciones Flyway V1–V6.
-- Healthchecks: API `GET /api/v1/actuator/health` (UP), web `wget` a `/prestamos/`. `restart: unless-stopped`.
+- Healthchecks: API `GET /api/v1/actuator/health` (UP), web `wget` a la raíz interna `/`. `restart: unless-stopped`.
+- Nginx interno de la imagen de despliegue (`client/nginx.conf`): sirve la SPA desde la raíz interna (`/`) con fallback a `index.html`, **sin proxy a la API**. El proxy compartido de EC2 quita los prefijos `/prestamos` (PROD) y `/test/prestamos` (TEST) antes de reenviar al web, y enruta `*-/prestamos-api/` hacia el alias de la API del ambiente. El build del frontend usa Node 24 (`client/Dockerfile` y stage de Jenkins). Para desarrollo local se usa una configuración separada, `client/nginx.local.conf` (montada por `docker-compose.local.yml`), que sirve bajo `/prestamos/` y conserva el proxy interno a la API.
 - Trazabilidad: imágenes `prestalab-<env>-api/web:${IMAGE_TAG}` y label `org.opencontainers.image.revision=$GIT_SHA`.
 
 ### Variables requeridas (Secret file Jenkins)
@@ -309,7 +310,7 @@ Notas: `DB_HOST=mysql`, `DB_PORT=3306` (servicio MySQL compartido en la red `lab
 1. Confirmar redes/DB compartidos existentes (`labconnect-test-edge/db`, `labconnect-prod-edge/db`, servicio `mysql` en `mysql:3306` con bases/usuarios `prestamos_test` (TEST) y `prestamos_db` (PROD) y permisos correspondientes), dominio `labconnect-10c.duckdns.org` y rutas del proxy para ambos prefijos.
 2. Crear credenciales Secret file en Jenkins: `prestalab-test-env` y `prestalab-prod-env` a partir de las plantillas (valores reales).
 3. Crear dos jobs apuntando a este repo/Jenkinsfile: uno para rama `test`, otro para `prod` (o Multibranch con ambas ramas).
-4. (Infraestructura compartida) Asegurar en el Nginx proxy los upstreams a `prestalab-test-web` / `prestalab-test-api` y `prestalab-prod-web` / `prestalab-prod-api` en las redes edge correspondientes, con rutas `/test/prestamos/`, `/test/prestamos-api/`, `/prestamos/`, `/prestamos-api/`.
+4. (Infraestructura compartida) Asegurar en el Nginx proxy los upstreams a `prestalab-test-web` / `prestalab-test-api` y `prestalab-prod-web` / `prestalab-prod-api` en las redes edge correspondientes, con rutas `/test/prestamos/`, `/test/prestamos-api/`, `/prestamos/`, `/prestamos-api/`. Al reenviar al web debe quitarse el prefijo (`/test/prestamos` o `/prestamos`); las rutas de API se reenvían al alias `prestalab-<env>-api` quitando el prefijo `prestamos-api` (el web ya no hace proxy interno a la API).
 5. Ejecutar job de TEST; verificar smoke verde. Luego PROD.
 
 ### Procedimiento de recuperación
