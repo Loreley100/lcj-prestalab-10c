@@ -300,7 +300,7 @@ Notas: `DB_HOST=mysql`, `DB_PORT=3306` (servicio MySQL compartido en la red `lab
 
 ### Jenkins (dos jobs independientes)
 
-- Jobs: `prestalab-test` (rama `test`, credencial `prestalab-test-env`) y `prestalab-prod` (rama `prod`, credencial `prestalab-prod-env`). Mismo `Jenkinsfile` (Multibranch/pipeline) parametrizado (`DEPLOY_ENV=auto|test|prod`).
+- Jobs: `prestalab-test` (rama `test`, credencial `prestalab-test-env`) y `prestalab-prod` (rama `prod`, credencial `prestalab-prod-env`). Mismo `Jenkinsfile` (Multibranch/pipeline): el ambiente se determina exclusivamente por la rama Git (`test` → TEST/`prestalab-test-env`, `prod` → PROD/`prestalab-prod-env`); cualquier otra rama —o la ausencia de rama fiable— detiene el pipeline (sin selección manual ni inferencia por nombre de job).
 - Protección concurrencia: `disableConcurrentBuilds()` (por job).
 - Credenciales: `withCredentials` tipo **Secret file**; se pasan por `--env-file "$ENV_FILE"` (sin `cat`, sin echo de secretos). El smoke lee credenciales del archivo sin imprimirlas.
 - Etapas: determinar ambiente/validar rama → pruebas Maven (`mvn -B -ntp test`) → pruebas de migraciones con MySQL real (Flyway V1–V6 sobre base vacía + rearranque con `validate`) → frontend `npm ci`, `lint`, `test`, `build` → `compose config --quiet` → build imágenes (SHA) → `up -d --remove-orphans` → smoke autenticado (health + login + `/auth/me` interno).

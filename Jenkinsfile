@@ -1,14 +1,10 @@
-﻿pipeline {
+pipeline {
     agent any
 
     options {
         disableConcurrentBuilds()
         timeout(time: 90, unit: 'MINUTES')
         timestamps()
-    }
-
-    parameters {
-        choice(name: 'DEPLOY_ENV', choices: ['auto', 'test', 'prod'], description: 'Ambiente destino. "auto" resuelve por rama/JOB_NAME.')
     }
 
     environment {
@@ -20,35 +16,29 @@
         stage('Determinar ambiente') {
             steps {
                 script {
-                    def branch = (env.BRANCH_NAME ?: env.GIT_BRANCH ?: '').replaceFirst('^origin/', '').trim()
-                    def requested = (params.DEPLOY_ENV ?: 'auto').trim()
-                    def target = requested != 'auto' ? requested : branch
-                    if (!target && env.JOB_NAME) {
-                        def j = env.JOB_NAME.toLowerCase()
-                        if (j.contains('prod')) { target = 'prod' }
-                        else if (j.contains('test')) { target = 'test' }
-                    }
-                    if (target == 'test') {
+                    // Ambiente exclusivamente por rama Git: test -> TEST, prod -> PROD.
+                    // Sin rama fiable (vacia u otra) el pipeline se detiene.
+                    def branch = (env.BRANCH_NAME ?: env.GIT_BRANCH ?: '').trim()
+                            .replaceFirst('^refs/remotes/origin/', '')
+                            .replaceFirst('^refs/heads/', '')
+                            .replaceFirst('^origin/', '')
+                            .trim()
+                    if (branch == 'test') {
                         env.APP_ENV = 'test'
                         env.CREDENTIAL_ID = 'prestalab-test-env'
-                        env.EXPECTED_BRANCH = 'test'
                         env.VITE_BASE_PATH = '/test/prestamos/'
                         env.VITE_API_BASE_URL = '/test/prestamos-api/api/v1'
-                    } else if (target == 'prod') {
+                    } else if (branch == 'prod') {
                         env.APP_ENV = 'prod'
                         env.CREDENTIAL_ID = 'prestalab-prod-env'
-                        env.EXPECTED_BRANCH = 'prod'
                         env.VITE_BASE_PATH = '/prestamos/'
                         env.VITE_API_BASE_URL = '/prestamos-api/api/v1'
                     } else {
-                        error("No se pudo determinar ambiente (test/prod). Rama='${branch}', JOB_NAME='${env.JOB_NAME}', DEPLOY_ENV='${requested}'.")
-                    }
-                    if (branch && branch != env.EXPECTED_BRANCH) {
-                        error("Rama '${branch}' no corresponde al ambiente '${env.APP_ENV}' (esperada '${env.EXPECTED_BRANCH}').")
+                        error("Rama Git no valida para despliegue: '${branch}'. Solo se admite 'test' o 'prod'; si no se puede determinar la rama de forma fiable, el pipeline se detiene.")
                     }
                     env.IMAGE_TAG = (env.GIT_COMMIT ?: 'local').take(12)
                     env.GIT_SHA = env.IMAGE_TAG
-                    echo "Ambiente=${env.APP_ENV} branch=${branch ?: '(sin rama)'} imageTag=${env.IMAGE_TAG} credentialId=${env.CREDENTIAL_ID}"
+                    echo "Ambiente=${env.APP_ENV} branch=${branch} imageTag=${env.IMAGE_TAG} credentialId=${env.CREDENTIAL_ID}"
                 }
             }
         }
