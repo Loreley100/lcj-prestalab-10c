@@ -32,6 +32,12 @@ prestalab:
     username: ${PRESTALAB_ENCARGADO_USERNAME:}
     password: ${PRESTALAB_ENCARGADO_PASSWORD:}
 
+inventlab:
+  base-url: ${INVENTORY_BASE_URL:http://localhost:8080}
+  integration-key: ${PRESTALAB_INTEGRATION_KEY:}
+  connect-timeout-ms: ${INVENTORY_CONNECT_TIMEOUT_MS:2000}
+  read-timeout-ms: ${INVENTORY_READ_TIMEOUT_MS:5000}
+
 server:
   port: 8080
   servlet:

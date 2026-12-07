@@ -32,10 +32,9 @@ export function DashboardPage() {
     setError('')
     try {
       const consultas = [
-        api.listarPrestamos(),
+        api.listarLoans(),
         api.listarPrestatarios(),
-        api.listarCategorias(),
-        api.listarEquipos(),
+        api.listarEquiposDisponibles(),
       ]
       if (esSuperAdmin(usuario?.role)) {
         consultas.push(api.listarUsuarios())
@@ -44,9 +43,8 @@ export function DashboardPage() {
       setDatos({
         prestamos: resultados[0],
         prestatarios: resultados[1],
-        categorias: resultados[2],
-        equipos: resultados[3],
-        usuarios: esSuperAdmin(usuario?.role) ? resultados[4] : [],
+        equipos: resultados[2],
+        usuarios: esSuperAdmin(usuario?.role) ? resultados[3] : [],
       })
     } catch (excepcion) {
       setError(excepcion?.message || 'No se pudo cargar el panel.')
@@ -65,12 +63,12 @@ export function DashboardPage() {
     }
     const activos = datos.prestamos.filter(prestamoActivo)
     const devueltos = datos.prestamos.length - activos.length
-    const equiposOcupados = new Set(activos.map((prestamo) => prestamo.equipoId).filter(Boolean))
+    const equiposOcupados = new Set(activos.map((prestamo) => prestamo.equipmentId).filter(Boolean))
     const equiposDisponibles = datos.equipos.filter(
-      (equipo) => equipo.activo && !equiposOcupados.has(equipo.id),
+      (equipo) => equipo.status === 'AVAILABLE' && !equiposOcupados.has(equipo.id),
     )
     const historicosActivos = activos.filter(
-      (prestamo) => !prestamo.equipoId && !prestamo.equipmentId,
+      (prestamo) => !prestamo.equipmentId && !prestamo.borrowerId,
     )
     const recientes = [...datos.prestamos].sort((a, b) => b.id - a.id).slice(0, 6)
     return {
@@ -89,7 +87,7 @@ export function DashboardPage() {
       <PageHeader
         eyebrow="Panel"
         title={`Hola, ${usuario?.username || 'usuario'}`}
-        description="Resumen del catálogo local, préstamos vigentes e historial registrado en PrestaLab."
+        description="Resumen del inventario disponible en el proveedor, préstamos vigentes e historial registrado en PrestaLab."
         actions={
           <>
             <Link to="/prestamos">
@@ -133,7 +131,7 @@ export function DashboardPage() {
             <StatCard
               label="Equipos disponibles"
               value={resumen.equiposDisponibles.length}
-              helper={`${datos.equipos.length} unidades en el catálogo local`}
+              helper={`${datos.equipos.length} equipos disponibles en el proveedor`}
               icon="catalog"
               tone="green"
             />
@@ -244,15 +242,15 @@ export function DashboardPage() {
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span>Devolución y vencimiento</span>
-                    <Badge tone="amber">Pendiente</Badge>
+                    <Badge tone="green">Actual</Badge>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span>Equipos de InventLab</span>
-                    <Badge tone="slate">No conectado</Badge>
+                    <Badge tone="slate">Pendiente proveedor</Badge>
                   </div>
                   <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
-                    El catálogo de esta pantalla es local de PrestaLab. No representa el inventario externo
-                    ni simula respuestas de InventLab.
+                    El inventario consultado es el del proveedor de InventLab. La integración con
+                    operaciones de reserva se habilitará en una fase posterior.
                   </p>
                 </div>
               </Card>

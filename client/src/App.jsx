@@ -10,7 +10,6 @@ import { UsersPage } from './pages/UsersPage'
 import { BorrowersPage } from './pages/BorrowersPage'
 import { LoansPage } from './pages/LoansPage'
 import { HistoryPage } from './pages/HistoryPage'
-import { CatalogPage } from './pages/CatalogPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 function normalizarBase(valor) {
@@ -34,7 +33,6 @@ export default function App() {
                 <Route path="prestamos" element={<LoansPage />} />
                 <Route path="historial" element={<HistoryPage />} />
                 <Route path="prestatarios" element={<BorrowersPage />} />
-                <Route path="catalogos" element={<CatalogPage />} />
                 <Route element={<ProtectedRoute roles={[ROL_SUPER_ADMIN]} />}>
                   <Route path="usuarios" element={<UsersPage />} />
                 </Route>

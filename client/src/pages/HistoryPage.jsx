@@ -32,7 +32,7 @@ export function HistoryPage() {
     setCargando(true)
     setError('')
     try {
-      setPrestamos(await api.listarPrestamos())
+      setPrestamos(await api.listarLoans())
     } catch (excepcion) {
       setError(excepcion?.message || 'No se pudo cargar el historial.')
     } finally {
@@ -95,7 +95,7 @@ export function HistoryPage() {
       <PageHeader
         eyebrow="Trazabilidad"
         title="Historial de préstamos"
-        description="Consulta todos los registros, incluidos los históricos anteriores a las migraciones. Las referencias de InventLab permanecen vacías hasta habilitar la integración."
+        description="Consulta todos los registros, incluidos los históricos anteriores a las migraciones. Las referencias de InventLab se conservan hasta la integración definitiva."
         actions={
           <Link to="/prestamos">
             <Button>
@@ -242,10 +242,12 @@ export function HistoryPage() {
       </Card>
 
       <Alert tone="info" className="mt-5">
-        <span className="font-semibold">Fase 2.4 pendiente:</span> el contrato definitivo usará{' '}
-        <code className="rounded bg-white/70 px-1 py-0.5">/loans</code>,{' '}
-        <code className="rounded bg-white/70 px-1 py-0.5">/loans/&#123;id&#125;/return</code>, vencimiento y
-        referencias de InventLab. Esta pantalla muestra la estructura ya prevista, sin simular datos externos.
+        <span className="font-semibold">Contrato definitivo (fase 2.4):</span> el alta de préstamo usa{' '}
+        <code className="rounded bg-white/70 px-1 py-0.5">POST /loans</code> con <code className="rounded bg-white/70 px-1 py-0.5">borrowerId</code>,{' '}
+        <code className="rounded bg-white/70 px-1 py-0.5">equipmentId</code> y <code className="rounded bg-white/70 px-1 py-0.5">dueAt</code>
+        , y la devolución usa <code className="rounded bg-white/70 px-1 py-0.5">POST /loans/&#123;id&#125;/return</code>. La
+        validación del proveedor y el control de unicidad activo se ejecutan en backend. Los registros históricos se
+        conservan sin alterar.
       </Alert>
     </>
   )

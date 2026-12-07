@@ -3,8 +3,6 @@ import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { erroresPorCampo } from '../lib/errors'
 import { formatearFecha, prestamoActivo, textoEquipo } from '../lib/format'
-import { puedeAdministrarPrestatarios } from '../lib/permissions'
-import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import {
   Alert,
@@ -26,8 +24,15 @@ import {
 } from '../components/ui'
 import { Icon } from '../components/Icon'
 
+function aFechaIso(valor) {
+  if (!valor) {
+    return null
+  }
+  const iso = new Date(`${valor}:00`).toISOString()
+  return Number.isNaN(new Date(iso).getTime()) ? null : iso
+}
+
 export function LoansPage() {
-  const { usuario } = useAuth()
   const { notificar } = useToast()
   const [prestamos, setPrestamos] = useState([])
   const [prestatarios, setPrestatarios] = useState([])
@@ -36,7 +41,7 @@ export function LoansPage() {
   const [error, setError] = useState('')
   const [borrowerId, setBorrowerId] = useState('')
   const [equipoId, setEquipoId] = useState('')
-  const [responsable, setResponsable] = useState('')
+  const [dueAt, setDueAt] = useState('')
   const [errores, setErrores] = useState({})
   const [errorFormulario, setErrorFormulario] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -48,9 +53,9 @@ export function LoansPage() {
     setError('')
     try {
       const [listaPrestamos, listaPrestatarios, listaEquipos] = await Promise.all([
-        api.listarPrestamos(),
+        api.listarLoans(),
         api.listarPrestatarios(),
-        api.listarEquipos(),
+        api.listarEquiposDisponibles(),
       ])
       setPrestamos(listaPrestamos)
       setPrestatarios(listaPrestatarios)
@@ -71,49 +76,50 @@ export function LoansPage() {
     [prestamos],
   )
 
-  const equiposDisponibles = useMemo(() => {
-    const ocupados = new Set(activos.map((prestamo) => prestamo.equipoId).filter(Boolean))
-    return equipos.filter((equipo) => equipo.activo && !ocupados.has(equipo.id))
-  }, [activos, equipos])
+  const equiposDisponibles = useMemo(
+    () => equipos.filter((equipo) => equipo.status === 'AVAILABLE'),
+    [equipos],
+  )
 
   const prestatariosActivos = useMemo(
     () => prestatarios.filter((prestatario) => prestatario.active),
     [prestatarios],
   )
 
-  const cambiarPrestatario = (valor) => {
-    setBorrowerId(valor)
-    const encontrado = prestatariosActivos.find((prestatario) => String(prestatario.id) === valor)
-    if (encontrado) {
-      setResponsable(encontrado.fullName)
-    }
-  }
-
   const registrar = async (evento) => {
     evento.preventDefault()
     const nuevosErrores = {}
-    if (!equipoId) {
-      nuevosErrores.equipoId = 'Selecciona un equipo local disponible.'
+    if (!borrowerId) {
+      nuevosErrores.borrowerId = 'Selecciona un prestatario activo.'
     }
-    if (!responsable.trim()) {
-      nuevosErrores.responsable = 'Escribe la persona responsable.'
+    if (!equipoId) {
+      nuevosErrores.equipoId = 'Selecciona un equipo disponible.'
+    }
+    if (!dueAt) {
+      nuevosErrores.dueAt = 'Define la fecha de vencimiento.'
     }
     if (Object.keys(nuevosErrores).length > 0) {
       setErrores(nuevosErrores)
+      return
+    }
+    const iso = aFechaIso(dueAt)
+    if (!iso) {
+      setErrores({ dueAt: 'La fecha de vencimiento no es válida.' })
       return
     }
     setErrores({})
     setErrorFormulario('')
     setEnviando(true)
     try {
-      await api.registrarPrestamo({
-        equipoId: Number(equipoId),
-        responsable: responsable.trim(),
+      await api.crearLoan({
+        borrowerId: Number(borrowerId),
+        equipmentId: Number(equipoId),
+        dueAt: iso,
       })
       notificar('Préstamo registrado correctamente.')
       setBorrowerId('')
       setEquipoId('')
-      setResponsable('')
+      setDueAt('')
       await cargar()
     } catch (excepcion) {
       setErrores(erroresPorCampo(excepcion))
@@ -129,7 +135,7 @@ export function LoansPage() {
     }
     setDevolviendo(true)
     try {
-      await api.devolverPrestamo(porDevolver.id)
+      await api.devolverLoan(porDevolver.id)
       notificar('Devolución registrada. El equipo vuelve a estar disponible.')
       setPorDevolver(null)
       await cargar()
@@ -145,7 +151,7 @@ export function LoansPage() {
       <PageHeader
         eyebrow="Operación"
         title="Préstamos y devoluciones"
-        description="Registra préstamos con equipos del catálogo local y marca las devoluciones. Ambos roles pueden operar."
+        description="Registra préstamos contra el proveedor de InventLab y marca las devoluciones. Ambos roles pueden operar."
         actions={
           <Link to="/historial">
             <Button variant="secondary">
@@ -171,7 +177,7 @@ export function LoansPage() {
         <Card className="h-fit">
           <CardHeader
             title="Registrar préstamo"
-            description="Solo se muestran equipos locales activos y sin préstamo vigente."
+            description="El backend valida el prestatario activo y la disponibilidad del equipo en InventLab."
           />
           <form onSubmit={registrar} className="grid gap-4 p-5" noValidate>
             {errorFormulario ? <Alert tone="error">{errorFormulario}</Alert> : null}
@@ -179,14 +185,15 @@ export function LoansPage() {
             <Field
               label="Prestatario"
               htmlFor="prestamo-prestatario"
-              help="Opcional. Al seleccionarlo se completa el responsable; el vínculo formal borrowerId llega en la fase 2.4."
+              required
+              error={errores.borrowerId}
             >
               <Select
                 id="prestamo-prestatario"
                 value={borrowerId}
-                onChange={(evento) => cambiarPrestatario(evento.target.value)}
+                onChange={(evento) => setBorrowerId(evento.target.value)}
               >
-                <option value="">Sin prestatario registrado</option>
+                <option value="">Selecciona un prestatario</option>
                 {prestatariosActivos.map((prestatario) => (
                   <option key={prestatario.id} value={prestatario.id}>
                     {prestatario.fullName} ({prestatario.code})
@@ -195,7 +202,7 @@ export function LoansPage() {
               </Select>
             </Field>
 
-            <Field label="Equipo local" htmlFor="prestamo-equipo" required error={errores.equipoId}>
+            <Field label="Equipo" htmlFor="prestamo-equipo" required error={errores.equipoId}>
               <Select
                 id="prestamo-equipo"
                 value={equipoId}
@@ -209,33 +216,27 @@ export function LoansPage() {
                 </option>
                 {equiposDisponibles.map((equipo) => (
                   <option key={equipo.id} value={equipo.id}>
-                    {equipo.nombre} — {equipo.codigoInventario}
+                    {equipo.name} ({equipo.code})
                   </option>
                 ))}
               </Select>
             </Field>
 
-            <Field
-              label="Persona responsable"
-              htmlFor="prestamo-responsable"
-              required
-              error={errores.responsable}
-              help="Nombre que quedará en el registro actual."
-            >
+            <Field label="Fecha de vencimiento" htmlFor="prestamo-dueAt" required error={errores.dueAt}>
               <Input
-                id="prestamo-responsable"
-                value={responsable}
-                onChange={(evento) => setResponsable(evento.target.value)}
-                maxLength={120}
-                placeholder="Nombre del responsable"
+                id="prestamo-dueAt"
+                type="datetime-local"
+                value={dueAt}
+                onChange={(evento) => setDueAt(evento.target.value)}
               />
             </Field>
 
             <div className="rounded-xl border border-brand-100 bg-brand-50 p-3 text-xs leading-relaxed text-brand-900">
-              <p className="font-bold">Contrato en transición</p>
+              <p className="font-bold">Contrato definitivo (fase 2.4)</p>
               <p className="mt-1">
-                La API actual guarda equipo local y responsable. La asociación a prestatario, el vencimiento
-                y la referencia de InventLab se habilitarán en la fase 2.4.
+                El préstamo se registra con <code className="rounded bg-white/70 px-1 py-0.5">borrowerId</code>,{' '}
+                <code className="rounded bg-white/70 px-1 py-0.5">equipmentId</code> y <code className="rounded bg-white/70 px-1 py-0.5">dueAt</code>.
+                La validación del proveedor y el control de unicidad activo se ejecutan en backend.
               </p>
             </div>
 
@@ -267,8 +268,8 @@ export function LoansPage() {
                   <tr>
                     <th className={clasesTh}>ID</th>
                     <th className={clasesTh}>Equipo</th>
-                    <th className={clasesTh}>Responsable</th>
-                    <th className={clasesTh}>Fecha</th>
+                    <th className={clasesTh}>Prestatario</th>
+                    <th className={clasesTh}>Vencimiento</th>
                     <th className={clasesTh}>Acción</th>
                   </tr>
                 </thead>
@@ -279,21 +280,16 @@ export function LoansPage() {
                       <td className={clasesTd}>
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-slate-900">{textoEquipo(prestamo)}</span>
-                          {!prestamo.equipoId && !prestamo.equipmentId ? (
-                            <Badge tone="slate">Histórico</Badge>
-                          ) : null}
+                          {!prestamo.equipmentId ? <Badge tone="slate">Histórico</Badge> : null}
                         </div>
                       </td>
                       <td className={clasesTd}>
-                        <p className="font-medium text-slate-800">{prestamo.responsable}</p>
-                        <p className="text-xs text-slate-400">
-                          {prestamo.borrowerId ? `Prestatario #${prestamo.borrowerId}` : 'Sin vínculo de prestatario'}
-                        </p>
+                        {prestamo.borrowerId ? `Prestatario #${prestamo.borrowerId}` : 'Sin vínculo'}
                       </td>
-                      <td className={clasesTd}>{formatearFecha(prestamo.issuedAt)}</td>
+                      <td className={clasesTd}>{formatearFecha(prestamo.dueAt)}</td>
                       <td className={clasesTd}>
                         <Button size="sm" variant="subtle" onClick={() => setPorDevolver(prestamo)}>
-                          Marcar devuelto
+                          Devolver
                         </Button>
                       </td>
                     </tr>
@@ -304,29 +300,19 @@ export function LoansPage() {
           )}
 
           <div className="border-t border-slate-100 px-5 py-4 text-xs leading-relaxed text-slate-500">
-            La devolución actual usa <code className="rounded bg-slate-100 px-1 py-0.5">PATCH /prestamos/&#123;id&#125;/devolucion</code>.
-            El contrato definitivo <code className="rounded bg-slate-100 px-1 py-0.5">POST /loans/&#123;id&#125;/return</code> se
-            implementará en la fase 2.4.
+            La devolución usa el contrato definitivo <code className="rounded bg-slate-100 px-1 py-0.5">POST /loans/&#123;id&#125;/return</code>.
+            El alta usa <code className="rounded bg-slate-100 px-1 py-0.5">POST /loans</code> con <code className="rounded bg-slate-100 px-1 py-0.5">borrowerId</code>,{' '}
+            <code className="rounded bg-slate-100 px-1 py-0.5">equipmentId</code> y <code className="rounded bg-slate-100 px-1 py-0.5">dueAt</code>.
           </div>
         </Card>
       </div>
-
-      {puedeAdministrarPrestatarios(usuario?.role) && prestatariosActivos.length === 0 ? (
-        <Alert tone="info" className="mt-5">
-          Todavía no hay prestatarios activos. Puedes registrar el préstamo escribiendo el responsable manualmente o{' '}
-          <Link to="/prestatarios" className="font-bold underline">
-            crear un prestatario
-          </Link>
-          .
-        </Alert>
-      ) : null}
 
       <ConfirmDialog
         open={Boolean(porDevolver)}
         title="Confirmar devolución"
         description={
           porDevolver
-            ? `${textoEquipo(porDevolver)} · responsable: ${porDevolver.responsable}`
+            ? `${textoEquipo(porDevolver)} · responsable: ${porDevolver.responsable ?? '—'}`
             : ''
         }
         confirmLabel="Registrar devolución"
@@ -335,7 +321,7 @@ export function LoansPage() {
         onCancel={() => setPorDevolver(null)}
         onConfirm={devolver}
       >
-        <p>El préstamo pasará a estado devuelto y el equipo quedará disponible para un nuevo préstamo local.</p>
+        <p>El préstamo pasará a estado devuelto y el equipo quedará disponible para un nuevo préstamo.</p>
       </ConfirmDialog>
     </>
   )

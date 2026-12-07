@@ -13,7 +13,6 @@ const NAVEGACION = [
   { to: '/historial', label: 'Historial', icon: 'history' },
   { to: '/prestatarios', label: 'Prestatarios', icon: 'borrowers' },
   { to: '/usuarios', label: 'Usuarios', icon: 'users', soloAdmin: true },
-  { to: '/catalogos', label: 'Catálogo local', icon: 'catalog' },
 ]
 
 function Brand() {

@@ -62,19 +62,11 @@ export const api = {
     http.patch(`/borrowers/${id}`, payload).then(datos),
   darBajaPrestatario: (id) => http.delete(`/borrowers/${id}`),
 
-  listarPrestamos: () => http.get('/prestamos').then(datos),
-  registrarPrestamo: (payload) => http.post('/prestamos', payload).then(datos),
-  // Contrato definitivo pendiente (fase 2.4): POST /loans/{id}/return.
-  devolverPrestamo: (id) => http.patch(`/prestamos/${id}/devolucion`).then(datos),
+  // Contrato definitivo de préstamos (fase 2.4): /loans y /loans/{id}/return.
+  listarLoans: () => http.get('/loans').then(datos),
+  obtenerLoan: (id) => http.get(`/loans/${id}`).then(datos),
+  crearLoan: (payload) => http.post('/loans', payload).then(datos),
+  devolverLoan: (id) => http.post(`/loans/${id}/return`).then(datos),
 
-  listarCategorias: () => http.get('/categorias').then(datos),
-  crearCategoria: (payload) => http.post('/categorias', payload).then(datos),
-  actualizarCategoria: (id, payload) =>
-    http.put(`/categorias/${id}`, payload).then(datos),
-  darBajaCategoria: (id) => http.delete(`/categorias/${id}`),
-
-  listarEquipos: () => http.get('/equipos').then(datos),
-  crearEquipo: (payload) => http.post('/equipos', payload).then(datos),
-  actualizarEquipo: (id, payload) => http.put(`/equipos/${id}`, payload).then(datos),
-  darBajaEquipo: (id) => http.delete(`/equipos/${id}`),
+  listarEquiposDisponibles: () => http.get('/equipment-options').then(datos),
 }

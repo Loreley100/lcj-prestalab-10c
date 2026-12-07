@@ -1,5 +1,7 @@
 package com.prestalab.prestamos;
 
+import com.prestalab.prestamos.integration.InventLabClient;
+import com.prestalab.prestamos.integration.InventLabEquipmentResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -19,12 +21,23 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class PrestamoService {
 
+    static final String BLOQUEO_HISTORICOS_SIN_RECONCILIAR =
+            "No se pueden registrar nuevas altas: existen préstamos activos históricos sin referencia externa reconciliada. "
+                    + "Reconcílialos (devolución legítima o asignación manual de referencia externa) antes de continuar.";
+
     private final PrestamoRepository repository;
     private final EquipoRepository equipoRepository;
+    private final BorrowerRepository borrowerRepository;
+    private final InventLabClient inventLabClient;
 
-    public PrestamoService(PrestamoRepository repository, EquipoRepository equipoRepository) {
+    public PrestamoService(PrestamoRepository repository,
+                            EquipoRepository equipoRepository,
+                            BorrowerRepository borrowerRepository,
+                            InventLabClient inventLabClient) {
         this.repository = repository;
         this.equipoRepository = equipoRepository;
+        this.borrowerRepository = borrowerRepository;
+        this.inventLabClient = inventLabClient;
     }
 
     private Authentication requireAuthenticated() {
@@ -47,11 +60,16 @@ public class PrestamoService {
     }
 
     public List<PrestamoResponse> listar() {
-        requireAuthenticated();
+        requireOperador();
         return repository.findAll().stream()
                 .sorted(Comparator.comparing(Prestamo::getId))
                 .map(PrestamoResponse::new)
                 .collect(Collectors.toList());
+    }
+
+    public PrestamoResponse obtener(Long id) {
+        requireOperador();
+        return new PrestamoResponse(buscar(id));
     }
 
     @Transactional
@@ -86,19 +104,83 @@ public class PrestamoService {
     }
 
     @Transactional
+    public PrestamoResponse crear(CreateLoanRequest request) {
+        requireOperador();
+
+        // Bloqueo técnico no desactivable: no se permiten altas nuevas mientras existan
+        // préstamos activos históricos sin referencia externa reconciliada.
+        if (repository.existsByStatusAndEquipmentIdIsNull("ACTIVE")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, BLOQUEO_HISTORICOS_SIN_RECONCILIAR);
+        }
+
+        if (request.getBorrowerId() == null || request.getEquipmentId() == null || request.getDueAt() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El prestatario, el equipo y la fecha de vencimiento son obligatorios");
+        }
+
+        Borrower borrower = borrowerRepository.findById(request.getBorrowerId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Prestatario no encontrado"));
+
+        if (!borrower.isActive()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El prestatario está inactivo y no puede recibir préstamos");
+        }
+
+        LocalDateTime dueAt = request.getDueAt();
+        if (dueAt.isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La fecha de vencimiento debe ser posterior a la fecha actual");
+        }
+
+        // Consulta real al proveedor antes de abrir la transaccion local.
+        InventLabEquipmentResponse equipo = inventLabClient.consultarEquipo(request.getEquipmentId());
+        if (equipo == null || !"AVAILABLE".equals(equipo.status())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El equipo no está disponible en este momento");
+        }
+
+        if (repository.existsByEquipmentIdAndStatus(request.getEquipmentId(), "ACTIVE")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El equipo ya tiene un préstamo activo");
+        }
+
+        String usuario = requireAuthenticated().getName();
+        Prestamo prestamo = new Prestamo();
+        prestamo.setEquipo(equipo.name());
+        prestamo.setResponsable(borrower.getFullName());
+        prestamo.setEstado("PRESTADO");
+        prestamo.setStatus("ACTIVE");
+        prestamo.setBorrowerRef(borrower);
+        prestamo.setEquipmentId(request.getEquipmentId());
+        prestamo.setEquipmentCode(equipo.code());
+        prestamo.setEquipmentName(equipo.name());
+        prestamo.setIssuedAt(LocalDateTime.now(ZoneOffset.UTC));
+        prestamo.setDueAt(dueAt);
+        prestamo.setCreatedBy(usuario);
+        prestamo = repository.saveAndFlush(prestamo);
+        return new PrestamoResponse(prestamo);
+    }
+
+    @Transactional
     public PrestamoResponse devolver(Long id) {
         requireOperador();
 
         Prestamo prestamo = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Préstamo no encontrado"));
 
-        // Idempotente: repetir la devolución deja el préstamo en DEVUELTO.
-        if (!"DEVUELTO".equals(prestamo.getEstado())) {
-            prestamo.setEstado("DEVUELTO");
-            prestamo.setStatus("RETURNED");
-            prestamo.setReturnedAt(LocalDateTime.now(ZoneOffset.UTC));
-            prestamo = repository.saveAndFlush(prestamo);
+        if ("RETURNED".equals(prestamo.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El préstamo ya fue devuelto");
         }
+
+        prestamo.setEstado("DEVUELTO");
+        prestamo.setStatus("RETURNED");
+        prestamo.setReturnedAt(LocalDateTime.now(ZoneOffset.UTC));
+        prestamo = repository.saveAndFlush(prestamo);
         return new PrestamoResponse(prestamo);
+    }
+
+    private Prestamo buscar(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Préstamo no encontrado"));
     }
 }

@@ -2,7 +2,7 @@
 
 Registro de préstamos de equipos de laboratorio con catálogo de categorías y equipos. Cliente web en español, API Spring Boot y MySQL. El rol se determina en el servidor a partir del usuario autenticado.
 
-Esta versión corresponde a la fase 2.3: frontend migrado a React, además de prestatarios e historial de la fase 2.2 y la seguridad de la fase 2.1. Los préstamos conservan temporalmente las rutas antiguas hasta la fase 2.4.
+Esta versión corresponde a la fase 2.4: frontend React con el contrato definitivo de préstamos (`/loans`) y consumidor REST de InventLab Nivel A. Los préstamos históricos conservan su historial sin alteraciones.
 
 ## Stack
 
@@ -42,22 +42,23 @@ npm run dev
 
 Vite usa `VITE_BASE_PATH` y `VITE_API_BASE_URL`; con los valores locales por defecto el cliente se sirve en `/prestamos/` y consume `/prestamos-api/api/v1`.
 
-Las migraciones Flyway (`V1`–`V5`) se aplican solas al arrancar la API. `V4` renombra el rol persistido `SUPERADMIN` a `SUPER_ADMIN` y agrega el estado `activo` sin borrar usuarios, contraseñas, IDs ni préstamos. `V5` es aditiva: crea `borrowers` y agrega a `prestamos` las columnas de prestatario, equipo externo, fechas, autor y estado contractual sin alterar IDs, textos, estados ni fechas históricas.
+Las migraciones Flyway (`V1`–`V6`) se aplican solas al arrancar la API. `V4` renombra el rol persistido `SUPERADMIN` a `SUPER_ADMIN` y agrega el estado `activo` sin borrar usuarios, contraseñas, IDs ni préstamos. `V5` es aditiva: crea `borrowers` y agrega a `prestamos` las columnas de prestatario, equipo externo, fechas, autor y estado contractual sin alterar IDs, textos, estados ni fechas históricas. `V6` añade un índice de soporte sobre el equipo externo de los préstamos activos.
 
 ## Rutas reales
 
 | Elemento | URL |
 |---|---|
 | Frontend local | `http://localhost:5181/prestamos/` |
-| Pantallas | `/prestamos/`, `/prestamos/login`, `/prestamos/prestamos`, `/prestamos/historial`, `/prestamos/prestatarios`, `/prestamos/usuarios`, `/prestamos/catalogos` |
+| Pantallas | `/prestamos/`, `/prestamos/login`, `/prestamos/prestamos`, `/prestamos/historial`, `/prestamos/prestatarios`, `/prestamos/usuarios` |
 | API a través de Nginx | `http://localhost:5181/prestamos-api/api/v1/` |
 | Login | `POST /prestamos-api/api/v1/auth/login` |
 | Usuario actual | `GET /prestamos-api/api/v1/auth/me` |
 | Ruta antigua compatible | `POST /prestamos-api/auth/login`, `GET /prestamos-api/auth/me` |
 | Usuarios | `GET/POST /prestamos-api/api/v1/users`, `GET/PATCH /prestamos-api/api/v1/users/{id}`, `PATCH /prestamos-api/api/v1/users/{id}/status` |
 | Prestatarios | `GET/POST /prestamos-api/api/v1/borrowers`, `GET/PATCH/DELETE /prestamos-api/api/v1/borrowers/{id}` |
-| Préstamos | `GET/POST /prestamos-api/api/v1/prestamos` |
-| Devolución temporal | `PATCH /prestamos-api/api/v1/prestamos/{id}/devolucion` |
+| Préstamos | `GET/POST /prestamos-api/api/v1/loans` |
+| Devolución | `POST /prestamos-api/api/v1/loans/{id}/return` |
+| Opciones de equipos (InventLab) | `GET /prestamos-api/api/v1/equipment-options?status=AVAILABLE` |
 | Categorías | `GET/POST /prestamos-api/api/v1/categorias`, `GET/PUT/DELETE /prestamos-api/api/v1/categorias/{id}` |
 | Equipos | `GET/POST /prestamos-api/api/v1/equipos`, `GET/PUT/DELETE /prestamos-api/api/v1/equipos/{id}` |
 | API directa (solo depuración) | `http://localhost:8091/api/v1/...` |
@@ -67,7 +68,7 @@ Nginx elimina el prefijo externo `/prestamos-api/api/v1/` y lo reenvía a la API
 Compatibilidad temporal:
 
 - Los tokens emitidos antes de esta versión no incluyen emisor/audiencia y deben renovarse con un nuevo login.
-- Las operaciones de préstamo conservan `/prestamos` y `PATCH /{id}/devolucion`; su contrato definitivo (`/loans`, `POST /{id}/return`, 409 en devolución repetida) se implementará en la fase 2.4.
+- El contrato definitivo está implementado: el alta usa `POST /loans` con `borrowerId`, `equipmentId` y `dueAt`; la devolución usa `POST /loans/{id}/return` y responde 409 en repetición. Las rutas legacy de escritura de préstamos (`POST /prestamos`, `PATCH /prestamos/{id}/devolucion`) están deshabilitadas; la creación y devolución se realizan exclusivamente por `/loans` y `/loans/{id}/return`. Se conserva la consulta `GET /prestamos`.
 - Según `PRESTALAB.md`, `SUPER_ADMIN` y `ENCARGADO` pueden registrar préstamos y devoluciones. El antiguo 403 de `SUPER_ADMIN` ya no es criterio de este contrato.
 
 ## Login y sesión
@@ -99,13 +100,12 @@ El cliente usa React, Vite, React Router, Axios y Tailwind CSS. Pantallas implem
 - Panel con resumen de préstamos, equipos, prestatarios y usuarios.
 - Administración de usuarios, solo `SUPER_ADMIN`.
 - Prestatarios: administración para `SUPER_ADMIN` y consulta para `ENCARGADO`.
-- Préstamos activos, registro y devolución.
+- Préstamos activos, registro y devolución contra el contrato definitivo.
 - Historial completo con filtros por estado, origen y texto.
-- Catálogo local de categorías y equipos para conservar la funcionalidad previa.
 
 El token JWT se guarda exclusivamente en memoria. No se usa `localStorage`, `sessionStorage` ni cookies: al recargar la página se requiere un nuevo login. Axios adjunta el token, cierra la sesión ante un 401, muestra mensajes de 403 y traduce los errores de validación del backend. La interfaz incluye estados de carga, vacío, error, éxito y confirmaciones para altas sensibles, bajas y devoluciones.
 
-Los préstamos y el historial ya muestran las columnas previstas para la fase 2.4 (`borrowerId`, equipo externo, fechas, autor y estado contractual), pero no simulan InventLab ni presentan el catálogo local como inventario externo. El alta actual sigue enviando `equipoId` y `responsable` a la API existente.
+El cliente consume exclusivamente el contrato definitivo: `GET /loans`, `GET /loans/{id}`, `POST /loans`, `POST /loans/{id}/return` y `GET /equipment-options`. El alta envía `borrowerId`, `equipmentId` y `dueAt` (ISO 8601); la devolución responde 409 si el préstamo ya fue devuelto. No simula el proveedor: si InventLab no está disponible, el backend responde 503 sin crear registros. El catálogo local de equipos ya no es usado como origen de préstamos; los equipos se toman del proveedor. Los préstamos y el historial muestran las columnas previstas para el contrato (`borrowerId`, equipo externo, fechas, autor y estado contractual).
 
 ## Puertos
 
@@ -140,6 +140,10 @@ Todas se definen en `.env` (ignorado por Git). En Jenkins se cargan como Secret 
 | `VITE_BASE_PATH` | Base pública de Vite y de los assets: `/prestamos/` local, `/test/prestamos/` TEST |
 | `VITE_API_BASE_URL` | URL pública de la API: `/prestamos-api/api/v1` local, `/test/prestamos-api/api/v1` TEST |
 | `VITE_ROUTER_BASENAME` | Opcional; por defecto se deriva de `VITE_BASE_PATH` sin barra final |
+| `INVENTORY_BASE_URL` | URL base del proveedor InventLab para el consumidor REST (fase 2.4) |
+| `PRESTALAB_INTEGRATION_KEY` | Clave de integración dedicada del consumidor PrestaLab |
+| `INVENTORY_CONNECT_TIMEOUT_MS` | Timeout de conexión al proveedor (ms, por defecto 2000) |
+| `INVENTORY_READ_TIMEOUT_MS` | Timeout de lectura al proveedor (ms, por defecto 5000) |
 
 Las variables `VITE_*` se incorporan al build y son públicas; no deben contener secretos. Docker Compose las recibe como argumentos de build y el Dockerfile multietapa ejecuta `npm ci` y `npm run build`.
 
@@ -158,6 +162,9 @@ Las variables `VITE_*` se incorporan al build y son públicas; no deben contener
 | `/prestamos` | GET | 401 | 200 | 200 |
 | `/prestamos` | POST | 401 | 201 | 201 |
 | `/prestamos/{id}/devolucion` | PATCH | 401 | 200 | 200 |
+| `/loans` | GET/POST | 401 | 200/201 | 200/201 |
+| `/loans/{id}/return` | POST | 401 | 201 | 201 |
+| `/equipment-options` | GET | 401 | 200 | 200 |
 | `/categorias`, `/equipos` | GET | 401 | 200 | 200 |
 | `/categorias`, `/equipos` | POST/PUT/DELETE | 401 | 403 | 201/200/204 |
 
@@ -197,28 +204,73 @@ El servidor protege al último `SUPER_ADMIN` activo: no se puede desactivar ni d
 
 `code` es único en todo el catálogo, incluso para prestatarios inactivos. El listado incluye inactivos con `active: false` para conservar el historial.
 
+## Integración con InventLab (fase 2.4)
+
+El backend consume el catálogo y disponibilidad del proveedor mediante el cliente REST `InventLabClient` (paquete `com.prestalab.prestamos.integration`):
+
+- Consulta de equipos disponibles: `GET {INVENTORY_BASE_URL}/api/v1/integrations/equipment?status=AVAILABLE`, enviando la cabecera `X-Integration-Key`.
+- Consulta de un equipo por ID: `GET {INVENTORY_BASE_URL}/api/v1/integrations/equipment/{id}`.
+- El resto de errores del proveedor se traduce a **503** (`El proveedor de InventLab no está disponible`); un equipo inexistente responde **404**.
+- Timeouts de conexión y lectura configurables (`INVENTORY_CONNECT_TIMEOUT_MS`, por defecto 2000 ms; `INVENTORY_READ_TIMEOUT_MS`, por defecto 5000 ms).
+
+Variables de entorno (definidas en `.env` y `.env.example`):
+
+| Variable | Descripción |
+|---|---|
+| `INVENTORY_BASE_URL` | URL base del proveedor InventLab. Local: `http://inventlab-api:8080`, TEST: `http://inventlab-test-api:8080`, PROD: `http://inventlab-prod-api:8080`. |
+| `PRESTALAB_INTEGRATION_KEY` | Clave de integración dedicada del consumidor PrestaLab (alta entropía por ambiente). |
+| `INVENTORY_CONNECT_TIMEOUT_MS` | Timeout de conexión (ms). |
+| `INVENTORY_READ_TIMEOUT_MS` | Timeout de lectura (ms). |
+
+Seguridad: el cliente no reenvía el JWT de usuario a InventLab y nunca expone `PRESTALAB_INTEGRATION_KEY` al frontend de React. El frontend solo consume los endpoints públicos de PrestaLab (`/loans`, `/loans/{id}/return`, `/equipment-options`).
+
+Prácticas:
+
+- Los fixtures contractuales del proveedor se usan solo en pruebas (`InventLabClientTest`); no existe proveedor falso en producción ni catálogo local como alternativa.
+- Los préstamos creados con éxito guardan el ID externo, código y nombre como instantánea; el vencimiento se calcula a partir de `dueAt` (ISO 8601).
+- El control de préstamo activo por equipo externo se garantiza con una restricción única atómica en MySQL (migración `V5`, índice de soporte en `V6`).
+- Mientras InventLab no entregue su API real, no se habilitan préstamos reales; se permiten pruebas sobre base aislada.
+
 ## Flujo de catálogos y préstamos
 
 1. El `SUPER_ADMIN` crea usuarios, categorías y equipos (código de inventario único).
-2. El `SUPER_ADMIN` o el `ENCARGADO` registra un préstamo eligiendo un equipo activo y sin préstamo vigente. El servidor guarda el `equipoId` y el usuario autenticado en `registrado_por`.
-3. Un segundo préstamo activo del mismo equipo devuelve 409. La transacción bloquea la fila del equipo y además existe un índice único de préstamo activo en MySQL.
-4. La devolución actual es idempotente: repetirla responde 200 y deja el préstamo en `DEVUELTO`. La fase 2.4 cambiará a `POST /loans/{id}/return` con 409 en repetición.
-5. El equipo vuelve a estar disponible al devolverlo y desaparece del selector mientras está prestado.
-6. Ambos roles consultan el historial y operan préstamos; solo `SUPER_ADMIN` administra catálogos y usuarios.
+2. El `SUPER_ADMIN` o el `ENCARGADO` registra un préstamo con `borrowerId`, `equipmentId` y `dueAt`. El backend valida el prestatario activo y consulta el proveedor de InventLab (`GET /integrations/equipment?status=AVAILABLE`) antes de abrir la transacción local.
+3. Un segundo préstamo activo sobre el mismo equipo externo devuelve 409 (restricción única en MySQL). Si el proveedor está caído, el backend responde 503 sin crear registros.
+4. La devolución registra `POST /loans/{id}/return`; repetirla responde 409 y el equipo vuelve a estar disponible.
+5. Ambos roles consultan el historial y operan préstamos; solo `SUPER_ADMIN` administra catálogos y usuarios.
 
 ## Datos históricos y baja de equipos
 
-- Los préstamos nuevos exigen `equipo_id` válido.
+- Los préstamos nuevos exigen `equipmentId` válido.
 - Los préstamos anteriores a la migración conservan su texto, ID, responsable, estado y fechas (`issued_at` y `returned_at` quedan `NULL` porque no existían en el origen).
 - `V5` mapea el estado histórico de forma determinista: `PRESTADO` → `ACTIVE` y `DEVUELTO` → `RETURNED`. `created_by` se copia de `registrado_por` cuando existe. No se inventan prestatarios, fechas ni referencias de InventLab.
 - Las referencias locales (`equipo_id`) y externas (`equipment_id_external`, `equipment_code`, `equipment_name`) están separadas. En los históricos todas las referencias externas quedan `NULL` hasta la reconciliación.
 - La baja de un equipo solo se bloquea por un préstamo activo **enlazado por `equipo_id`**. No se atribuye un préstamo histórico a una unidad física por coincidencia de nombre.
 - La baja es lógica (`activo = 0`, `fecha_baja`) y conserva el historial.
 
-### Reconciliación previa a InventLab
+### Reconciliación previa a InventLab (bloqueo técnico activo)
 
-Antes de habilitar préstamos reales contra InventLab deben revisarse los 5 préstamos históricos activos (IDs 2, 3, 6, 8 y 9): todos tienen `equipo_id = NULL`, no tienen prestatario asociado y no poseen `equipment_id_external`. Los IDs 2 y 3 comparten el texto `Proyector A`, por lo que no se les debe asignar una unidad física solo por el nombre. La reconciliación requiere decisión manual del encargado; no se ejecutó en esta fase.
+El backend bloquea **técnicamente** las nuevas altas (POST /api/v1/loans) mientras exista al menos un préstamo con status = 'ACTIVE' y equipment_id_external IS NULL (histórico activo sin referencia externa reconciliada). La respuesta es **409** con un mensaje explicativo. Esta protección no es configurable y no se desactiva por entorno. La devolución legítima (POST /api/v1/loans/{id}/return) y la consulta de historial siguen disponibles.
 
+Estado conocido al cierre de fase 2.4: 5 préstamos históricos activos sin reconciliar (IDs 2, 3, 6, 8 y 9). Todos tienen equipo_id = NULL, orrower_id = NULL y equipment_id_external = NULL. Los IDs 2 y 3 comparten el texto Proyector A; **no** se debe asignar una unidad física por coincidencia de nombre.
+
+Procedimiento seguro de reconciliación (equipo):
+
+1. **No crear altas nuevas** hasta terminar. El sistema ya las bloquea con 409; no intentar rodear el bloqueo.
+2. **Respaldar** la base antes de cualquier cambio (dump fuera del repo, p. ej. %TEMP%\opencode\prestalab-backups\).
+3. **Listar pendientes** (solo lectura):
+   `sql
+   SELECT id, equipo, responsable, estado, status, equipment_id_external, borrower_id, issued_at, due_at
+   FROM prestamos
+   WHERE status = 'ACTIVE' AND equipment_id_external IS NULL
+   ORDER BY id;
+   `
+4. **Por cada registro, con evidencia del encargado** (nota/acta/confirmación física), elegir una sola acción:
+   - **A) Devolución legítima (equipo ya devuelto):** registrar la devolución por la API POST /api/v1/loans/{id}/return (o, si se requiere intervención directa, actualizar solo ese registro marcando status='RETURNED', estado='DEVUELTO', eturned_at y conservando el resto). No borrar el registro.
+   - **B) Reconciliación con equipo real de InventLab (sigue prestado):** confirmar la unidad física exacta en InventLab y asignar equipment_id_external, equipment_code, equipment_name (y orrower_id/due_at si se conocen con evidencia). **No inventar** correspondencias; si no hay certeza, no asignar.
+5. **Nunca** asignar equipo por coincidencia de nombre (caso IDs 2 y 3). **Nunca** borrar históricos ni modificar IDs/estados/fechas originales salvo la devolución/reconciliación documentada.
+6. **Verificar** que ya no quedan pendientes: la consulta del paso 3 debe devolver 0 filas. Solo entonces el bloqueo técnico permitirá nuevas altas.
+7. **Registrar** la evidencia de reconciliación (quién, cuándo, decisión por ID) fuera del repositorio.
 ## Persistencia y procedimiento de laboratorio
 
 Detener sin borrar datos:
@@ -271,6 +323,8 @@ docker run --rm -v "${PWD}\service:/app" -v prestalab-m2:/root/.m2 -w /app maven
 ```
 
 La fase 2.1 incorpora pruebas de JWT, inicialización idempotente y protección del último administrador. La fase 2.2 agrega pruebas unitarias del CRUD de prestatarios: normalización, duplicados, validaciones, permisos, baja lógica idempotente e inexistentes. Las pruebas HTTP locales cubren login, `/auth/me`, permisos, tokens inválidos y vencidos, CRUD de usuarios y prestatarios, desactivación, cambio de rol, concurrencia del último administrador, compatibilidad del cliente antiguo, conservación histórica, persistencia, migración sobre base existente y arranque desde base vacía.
+
+La fase 2.4 agrega pruebas del contrato definitivo de préstamos: `PrestamoServiceTest` cubre alta con validación de prestatario activo, equipo no disponible, duplicados activos, devolución repetida y consulta a proveedor; `InventLabClientTest` cubre los fixtures JSON del proveedor (404, 5xx, timeouts, cabecera `X-Integration-Key`). `MigrationV5Test` verifica V5 sobre una base en V4 y sobre una base vacía; la migración V6 (`V6__prestamos_loan_contrato_definitivo.sql`) añade el índice de soporte sobre el equipo externo sin alterar V1–V5.
 
 Pruebas y build del frontend:
 
@@ -334,8 +388,6 @@ Pendiente para dos ambientes (test/producción):
 
 ## Alcance pendiente
 
-- Contrato definitivo de préstamos (`/loans`), vencimientos y devolución con 409: fase 2.4.
 - Reconciliación manual de los 5 préstamos activos históricos: antes de habilitar préstamos reales contra InventLab.
-- Contrato definitivo de préstamos (`/loans`, vencimiento y devolución con 409): fase 2.4.
-- Consumidor de InventLab: bloqueado hasta que el equipo comparta su API; no se implementó en esta fase.
+- Entrega de la API real de InventLab (Nivel A) por parte del equipo de InventLab; la integración queda bloqueada hasta ese momento.
 - Despliegue de los builds TEST/PROD en EC2 y recarga coordinada del proxy compartido.
