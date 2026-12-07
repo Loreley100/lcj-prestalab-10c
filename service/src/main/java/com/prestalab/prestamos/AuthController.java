@@ -1,17 +1,19 @@
 package com.prestalab.prestamos;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/auth")
@@ -19,68 +21,40 @@ public class AuthController {
 
     private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
-    private final UsuarioDetailsService detallesUsuarioService;
 
-    public AuthController(AuthenticationManager authenticationManager,
-                          JwtUtil jwtUtil,
-                          UsuarioDetailsService detallesUsuarioService) {
+    public AuthController(AuthenticationManager authenticationManager, JwtUtil jwtUtil) {
         this.authenticationManager = authenticationManager;
         this.jwtUtil = jwtUtil;
-        this.detallesUsuarioService = detallesUsuarioService;
     }
 
-    public static class LoginRequest {
-        private String username;
-        private String password;
-
-        public String getUsername() {
-            return username;
-        }
-
-        public void setUsername(String username) {
-            this.username = username;
-        }
-
-        public String getPassword() {
-            return password;
-        }
-
-        public void setPassword(String password) {
-            this.password = password;
-        }
-    }
-
-    public static class LoginResponse {
-        private final String token;
-        private final String rol;
-
-        public LoginResponse(String token, String rol) {
-            this.token = token;
-            this.rol = rol;
-        }
-
-        public String getToken() {
-            return token;
-        }
-
-        public String getRol() {
-            return rol;
-        }
+    public record LoginRequest(
+            @NotBlank(message = "El nombre de usuario es obligatorio") String username,
+            @NotBlank(message = "La contraseña es obligatoria") String password
+    ) {
     }
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         try {
-            authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.username().trim(), request.password())
             );
-        } catch (BadCredentialsException ex) {
+            UsuarioPrincipal principal = (UsuarioPrincipal) authentication.getPrincipal();
+            String token = jwtUtil.generarToken(principal.getUsername(), principal.getRol().name());
+            return ResponseEntity.ok(new LoginResponse(
+                    token,
+                    "Bearer",
+                    jwtUtil.getExpirationSeconds(),
+                    AuthUserResponse.from(principal)
+            ));
+        } catch (AuthenticationException ex) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(java.util.Map.of("error", "No autorizado", "message", "Credenciales incorrectas"));
+                    .body(ApiErrorResponse.of("UNAUTHORIZED", "Credenciales incorrectas"));
         }
-        UserDetails userDetails = detallesUsuarioService.loadUserByUsername(request.getUsername());
-        UsuarioPrincipal principal = (UsuarioPrincipal) userDetails;
-        String token = jwtUtil.generarToken(principal.getUsername(), principal.getRol().name());
-        return ResponseEntity.ok(new LoginResponse(token, principal.getRol().name()));
+    }
+
+    @GetMapping("/me")
+    public AuthUserResponse me(@AuthenticationPrincipal UsuarioPrincipal principal) {
+        return AuthUserResponse.from(principal);
     }
 }

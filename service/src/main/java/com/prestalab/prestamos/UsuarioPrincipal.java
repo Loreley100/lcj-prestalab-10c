@@ -46,7 +46,11 @@ public class UsuarioPrincipal implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return true;
+        return usuario.isActivo();
+    }
+
+    public Long getId() {
+        return usuario.getId();
     }
 
     public Usuario getUsuario() {

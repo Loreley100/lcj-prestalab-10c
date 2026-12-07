@@ -51,6 +51,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails detallesUsuario = detallesUsuarioService.loadUserByUsername(username);
                 if (detallesUsuario instanceof UsuarioPrincipal principal
+                        && principal.isEnabled()
                         && jwtUtil.esTokenValido(jwt, principal)) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             detallesUsuario,

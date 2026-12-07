@@ -5,7 +5,7 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: validate
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
@@ -19,16 +19,20 @@ spring:
     database: mysql
 
 jwt:
-  secret: ${JWT_SECRET:cambia_este_secreto_por_algo_largo_y_seguro_en_produccion}
-  expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+  secret: ${JWT_SECRET}
+  expiration-seconds: ${JWT_EXPIRATION_SECONDS:1800}
+  issuer: ${JWT_ISSUER:prestalab}
+  audience: ${JWT_AUDIENCE:prestalab-api}
 
 prestalab:
   superadmin:
-    username: ${PRESTALAB_SUPERADMIN_USERNAME:superadmin}
-    password: ${PRESTALAB_SUPERADMIN_PASSWORD:cambia_esta_clave_superadmin}
+    username: ${PRESTALAB_SUPERADMIN_USERNAME:}
+    password: ${PRESTALAB_SUPERADMIN_PASSWORD:}
   encargado:
-    username: ${PRESTALAB_ENCARGADO_USERNAME:encargado}
-    password: ${PRESTALAB_ENCARGADO_PASSWORD:cambia_esta_clave_encargado}
+    username: ${PRESTALAB_ENCARGADO_USERNAME:}
+    password: ${PRESTALAB_ENCARGADO_PASSWORD:}
 
 server:
   port: 8080
+  servlet:
+    context-path: /api/v1

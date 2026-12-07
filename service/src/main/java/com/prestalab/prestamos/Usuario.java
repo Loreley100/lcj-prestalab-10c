@@ -14,7 +14,7 @@ import jakarta.persistence.Table;
 public class Usuario {
 
     public enum Rol {
-        SUPERADMIN,
+        SUPER_ADMIN,
         ENCARGADO
     }
 
@@ -32,13 +32,21 @@ public class Usuario {
     @Enumerated(EnumType.STRING)
     private Rol rol;
 
+    @Column(nullable = false)
+    private boolean activo = true;
+
     protected Usuario() {
     }
 
     public Usuario(String username, String password, Rol rol) {
+        this(username, password, rol, true);
+    }
+
+    public Usuario(String username, String password, Rol rol, boolean activo) {
         this.username = username;
         this.password = password;
         this.rol = rol;
+        this.activo = activo;
     }
 
     public Long getId() {
@@ -67,5 +75,13 @@ public class Usuario {
 
     public void setRol(Rol rol) {
         this.rol = rol;
+    }
+
+    public boolean isActivo() {
+        return activo;
+    }
+
+    public void setActivo(boolean activo) {
+        this.activo = activo;
     }
 }

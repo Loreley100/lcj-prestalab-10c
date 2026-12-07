@@ -1,6 +1,6 @@
 package com.prestalab.prestamos;
 
-import java.io.IOException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
@@ -8,7 +8,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 
 @Component
 public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
@@ -22,7 +22,7 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
         String body = objectMapper.writeValueAsString(
-                java.util.Map.of("error", "No autorizado", "message", "Se requiere autenticacion"));
+                ApiErrorResponse.of("UNAUTHORIZED", "Se requiere autenticación"));
         response.getWriter().write(body);
     }
 }

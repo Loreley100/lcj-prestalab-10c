@@ -67,25 +67,29 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler)
                 )
                 .authorizeHttpRequests(auth -> auth
-                        // Login y error son públicos.
+                        // Login y error son públicos; el resto de auth exige token.
                         .requestMatchers("/auth/login", "/error").permitAll()
+                        .requestMatchers("/auth/**").authenticated()
                         // Consulta de inventario y préstamos: ambos roles autenticados.
                         .requestMatchers(HttpMethod.GET,
                                 "/prestamos/**", "/categorias/**", "/equipos/**")
-                        .hasAnyRole("SUPERADMIN", "ENCARGADO")
-                        // Registrar y devolver préstamos: solo ENCARGADO.
-                        // El SuperAdmin conserva la consulta del historial (GET).
+                        .hasAnyRole("SUPER_ADMIN", "ENCARGADO")
+                        // Préstamos y devoluciones: ambos roles según PRESTALAB.
+                        // La forma definitiva de estas rutas se ajusta en la fase 2.4.
                         .requestMatchers(HttpMethod.POST, "/prestamos/**")
-                        .hasRole("ENCARGADO")
+                        .hasAnyRole("SUPER_ADMIN", "ENCARGADO")
                         .requestMatchers(HttpMethod.PATCH, "/prestamos/**")
-                        .hasRole("ENCARGADO")
-                        // Altas, cambios y bajas de catálogos: solo SUPERADMIN.
+                        .hasAnyRole("SUPER_ADMIN", "ENCARGADO")
+                        // Gestión de usuarios: solo SUPER_ADMIN.
+                        .requestMatchers("/users/**")
+                        .hasRole("SUPER_ADMIN")
+                        // Altas, cambios y bajas de catálogos: solo SUPER_ADMIN.
                         .requestMatchers(HttpMethod.POST, "/categorias/**", "/equipos/**")
-                        .hasRole("SUPERADMIN")
+                        .hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/categorias/**", "/equipos/**")
-                        .hasRole("SUPERADMIN")
+                        .hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/categorias/**", "/equipos/**")
-                        .hasRole("SUPERADMIN")
+                        .hasRole("SUPER_ADMIN")
                         .anyRequest().denyAll()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

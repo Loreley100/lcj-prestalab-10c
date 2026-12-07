@@ -54,11 +54,7 @@ const listaEquipos = document.getElementById('lista-equipos');
 let enviando = false;
 
 function esSuperadmin() {
-  return rolActual === 'SUPERADMIN';
-}
-
-function esEncargado() {
-  return rolActual === 'ENCARGADO';
+  return rolActual === 'SUPER_ADMIN';
 }
 
 function mostrarMensaje(elemento, texto, tipo) {
@@ -93,17 +89,15 @@ function mostrarLogin() {
 }
 
 function mostrarApp() {
-  const encargado = esEncargado();
-
   panelLogin.classList.add('oculto');
   panelApp.classList.remove('oculto');
   panelLista.classList.remove('oculto');
   panelCatalogos.classList.remove('oculto');
 
-  rolEtiqueta.textContent = esSuperadmin() ? 'SuperAdmin' : 'Encargado';
-  tituloPrestamos.textContent = encargado ? 'Registrar préstamo' : 'Consulta de préstamos';
-  formulario.classList.toggle('oculto', !encargado);
-  notaSoloLectura.classList.toggle('oculto', encargado);
+  rolEtiqueta.textContent = esSuperadmin() ? 'Super administrador' : 'Encargado';
+  tituloPrestamos.textContent = 'Registrar préstamo';
+  formulario.classList.remove('oculto');
+  notaSoloLectura.classList.add('oculto');
 
   formularioCategoria.classList.toggle('oculto', !esSuperadmin());
   formularioEquipo.classList.toggle('oculto', !esSuperadmin());
@@ -213,7 +207,7 @@ function renderizar(prestamos) {
     fila.appendChild(estado);
 
     const accion = document.createElement('td');
-    if (esEncargado() && prestamo.estado !== 'DEVUELTO') {
+    if (prestamo.estado !== 'DEVUELTO') {
       const boton = document.createElement('button');
       boton.type = 'button';
       boton.className = 'boton-pequeno';
@@ -644,9 +638,9 @@ formularioLogin.addEventListener('submit', async (evento) => {
 
     if (respuesta.status === 200) {
       const data = await respuesta.json();
-      token = data.token;
-      rolActual = data.rol;
-      mostrarMensaje(mensajeLogin, 'Bienvenido, rol ' + data.rol + '.', 'exito');
+      token = data.accessToken;
+      rolActual = data.user.role;
+      mostrarMensaje(mensajeLogin, 'Bienvenido, rol ' + data.user.role + '.', 'exito');
       setTimeout(mostrarApp, 500);
     } else {
       let detalle = 'Credenciales incorrectas.';

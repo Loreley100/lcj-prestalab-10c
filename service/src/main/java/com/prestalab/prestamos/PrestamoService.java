@@ -34,12 +34,13 @@ public class PrestamoService {
         return auth;
     }
 
-    private void requireEncargado() {
+    private void requireOperador() {
         Authentication auth = requireAuthenticated();
-        boolean esEncargado = auth.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ENCARGADO"));
-        if (!esEncargado) {
-            throw new AccessDeniedException("Solo un encargado puede operar préstamos");
+        boolean puedeOperar = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ENCARGADO")
+                        || a.getAuthority().equals("ROLE_SUPER_ADMIN"));
+        if (!puedeOperar) {
+            throw new AccessDeniedException("El usuario no puede operar préstamos");
         }
     }
 
@@ -53,7 +54,7 @@ public class PrestamoService {
 
     @Transactional
     public PrestamoResponse crear(PrestamoRequest request) {
-        requireEncargado();
+        requireOperador();
 
         String responsable = request.getResponsable().trim();
         if (responsable.isEmpty()) {
@@ -84,7 +85,7 @@ public class PrestamoService {
 
     @Transactional
     public PrestamoResponse devolver(Long id) {
-        requireEncargado();
+        requireOperador();
 
         Prestamo prestamo = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Préstamo no encontrado"));

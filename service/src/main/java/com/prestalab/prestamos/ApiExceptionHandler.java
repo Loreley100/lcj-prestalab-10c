@@ -1,10 +1,7 @@
 package com.prestalab.prestamos;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.stream.Collectors;
-
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -19,84 +16,95 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-/**
- * Traduce los errores de la API a mensajes claros en español y a los códigos
- * HTTP correctos (400 validación, 401 sin sesión, 403 sin permiso, 404, 409).
- */
+import java.util.List;
+
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    private ResponseEntity<Map<String, Object>> respuesta(HttpStatusCode estado,
-                                                          String error,
-                                                          String mensaje) {
-        Map<String, Object> cuerpo = new LinkedHashMap<>();
-        cuerpo.put("error", error);
-        cuerpo.put("message", mensaje);
-        return ResponseEntity.status(estado).body(cuerpo);
+    private ResponseEntity<ApiErrorResponse> respuesta(HttpStatusCode estado,
+                                                       String code,
+                                                       String mensaje) {
+        return ResponseEntity.status(estado).body(ApiErrorResponse.of(code, mensaje));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> manejarValidacion(MethodArgumentNotValidException ex) {
-        String mensaje = ex.getBindingResult().getFieldErrors().stream()
-                .map(FieldError::getDefaultMessage)
-                .distinct()
-                .collect(Collectors.joining(". "));
-        if (mensaje.isBlank()) {
-            mensaje = "Revisa los datos ingresados.";
-        }
-        return respuesta(HttpStatus.BAD_REQUEST, "Datos inválidos", mensaje);
+    public ResponseEntity<ApiErrorResponse> manejarValidacion(MethodArgumentNotValidException ex) {
+        List<ApiErrorResponse.FieldErrorResponse> fields = ex.getBindingResult().getFieldErrors().stream()
+                .map(this::campo)
+                .toList();
+        String mensaje = fields.isEmpty() ? "Revisa los datos ingresados." : fields.get(0).message();
+        return ResponseEntity.badRequest()
+                .body(ApiErrorResponse.withFields("VALIDATION_ERROR", mensaje, fields));
+    }
+
+    private ApiErrorResponse.FieldErrorResponse campo(FieldError error) {
+        return new ApiErrorResponse.FieldErrorResponse(error.getField(), error.getDefaultMessage());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, Object>> manejarCuerpoIlegible(HttpMessageNotReadableException ex) {
-        return respuesta(HttpStatus.BAD_REQUEST, "Datos inválidos",
+    public ResponseEntity<ApiErrorResponse> manejarCuerpoIlegible(HttpMessageNotReadableException ex) {
+        return respuesta(HttpStatus.BAD_REQUEST, "BAD_REQUEST",
                 "El cuerpo de la solicitud no es válido.");
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> manejarConflictoDeDatos(DataIntegrityViolationException ex) {
-        return respuesta(HttpStatus.CONFLICT, "Conflicto",
+    public ResponseEntity<ApiErrorResponse> manejarConflictoDeDatos(DataIntegrityViolationException ex) {
+        return respuesta(HttpStatus.CONFLICT, "CONFLICT",
                 "Ya existe un registro con esos datos o la operación no está permitida.");
     }
 
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ApiErrorResponse> manejarConflictoDeBloqueo(PessimisticLockingFailureException ex) {
+        // Dos operaciones simultáneas pueden chocar al bloquear filas; la transacción
+        // perdedora se revierte y se informa como conflicto para que el cliente reintente.
+        return respuesta(HttpStatus.CONFLICT, "CONFLICT",
+                "La operación coincidió con otra modificación. Vuelve a intentarlo.");
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, Object>> manejarEstado(ResponseStatusException ex) {
+    public ResponseEntity<ApiErrorResponse> manejarEstado(ResponseStatusException ex) {
         String mensaje = ex.getReason();
         if (mensaje == null || mensaje.isBlank()) {
             mensaje = "No se pudo completar la operación.";
         }
-        String error = switch (ex.getStatusCode().value()) {
-            case 400 -> "Datos inválidos";
-            case 401 -> "No autorizado";
-            case 403 -> "Prohibido";
-            case 404 -> "No encontrado";
-            case 409 -> "Conflicto";
-            default -> "Error";
+        String code = switch (ex.getStatusCode().value()) {
+            case 400 -> "BAD_REQUEST";
+            case 401 -> "UNAUTHORIZED";
+            case 403 -> "FORBIDDEN";
+            case 404 -> "NOT_FOUND";
+            case 409 -> "CONFLICT";
+            default -> "ERROR";
         };
-        return respuesta(ex.getStatusCode(), error, mensaje);
+        return respuesta(ex.getStatusCode(), code, mensaje);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<Map<String, Object>> manejarAccesoDenegado(AccessDeniedException ex) {
-        return respuesta(HttpStatus.FORBIDDEN, "Prohibido",
+    public ResponseEntity<ApiErrorResponse> manejarAccesoDenegado(AccessDeniedException ex) {
+        return respuesta(HttpStatus.FORBIDDEN, "FORBIDDEN",
                 "No tienes permiso para realizar esta acción.");
     }
 
     @ExceptionHandler(AuthenticationException.class)
-    public ResponseEntity<Map<String, Object>> manejarNoAutenticado(AuthenticationException ex) {
-        return respuesta(HttpStatus.UNAUTHORIZED, "No autorizado",
+    public ResponseEntity<ApiErrorResponse> manejarNoAutenticado(AuthenticationException ex) {
+        return respuesta(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
                 "Se requiere autenticación.");
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<Map<String, Object>> manejarNoEncontrado(NoResourceFoundException ex) {
-        return respuesta(HttpStatus.NOT_FOUND, "No encontrado",
+    public ResponseEntity<ApiErrorResponse> manejarNoEncontrado(NoResourceFoundException ex) {
+        return respuesta(HttpStatus.NOT_FOUND, "NOT_FOUND",
                 "El recurso solicitado no existe.");
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<Map<String, Object>> manejarMetodoNoSoportado(HttpRequestMethodNotSupportedException ex) {
-        return respuesta(HttpStatus.METHOD_NOT_ALLOWED, "Método no permitido",
+    public ResponseEntity<ApiErrorResponse> manejarMetodoNoSoportado(HttpRequestMethodNotSupportedException ex) {
+        return respuesta(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
                 "El método HTTP no está permitido para este recurso.");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> manejarErrorInesperado(Exception ex) {
+        return respuesta(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
+                "No se pudo completar la operación.");
     }
 }

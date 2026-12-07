@@ -37,9 +37,9 @@ public class CategoriaService {
     private void requireSuperadmin() {
         requireAuthenticated();
         boolean isSuperadmin = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_SUPERADMIN"));
+                .anyMatch(a -> a.getAuthority().equals("ROLE_SUPER_ADMIN"));
         if (!isSuperadmin) {
-            throw new AccessDeniedException("Se requiere rol SUPERADMIN");
+            throw new AccessDeniedException("Se requiere rol SUPER_ADMIN");
         }
     }
 

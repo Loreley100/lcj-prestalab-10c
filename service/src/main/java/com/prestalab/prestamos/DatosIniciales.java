@@ -31,27 +31,19 @@ public class DatosIniciales implements CommandLineRunner {
 
     @Override
     @Transactional
-    public void run(String... args) throws Exception {
-        if (superadminUsername != null && !superadminUsername.isBlank()
-                && superadminPassword != null && !superadminPassword.isBlank()) {
-            Usuario superadmin = usuarioRepository.findByUsername(superadminUsername);
-            if (superadmin == null) {
-                superadmin = new Usuario(superadminUsername, null, Usuario.Rol.SUPERADMIN);
-            }
-            superadmin.setPassword(passwordEncoder.encode(superadminPassword));
-            superadmin.setRol(Usuario.Rol.SUPERADMIN);
-            usuarioRepository.save(superadmin);
-        }
+    public void run(String... args) {
+        crearSiNoExiste(superadminUsername, superadminPassword, Usuario.Rol.SUPER_ADMIN);
+        crearSiNoExiste(encargadoUsername, encargadoPassword, Usuario.Rol.ENCARGADO);
+    }
 
-        if (encargadoUsername != null && !encargadoUsername.isBlank()
-                && encargadoPassword != null && !encargadoPassword.isBlank()) {
-            Usuario encargado = usuarioRepository.findByUsername(encargadoUsername);
-            if (encargado == null) {
-                encargado = new Usuario(encargadoUsername, null, Usuario.Rol.ENCARGADO);
-            }
-            encargado.setPassword(passwordEncoder.encode(encargadoPassword));
-            encargado.setRol(Usuario.Rol.ENCARGADO);
-            usuarioRepository.save(encargado);
+    private void crearSiNoExiste(String username, String password, Usuario.Rol rol) {
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            return;
         }
+        if (usuarioRepository.findByUsername(username).isPresent()) {
+            return;
+        }
+        Usuario usuario = new Usuario(username, passwordEncoder.encode(password), rol);
+        usuarioRepository.save(usuario);
     }
 }
