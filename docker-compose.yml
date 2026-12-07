@@ -1,30 +1,17 @@
-name: lcj-prestalab
-
-services:
-  prestamos-db:
-    image: mysql:8.0
-    environment:
-      MYSQL_DATABASE: ${DB_NAME:?DB_NAME es obligatorio}
-      MYSQL_USER: ${DB_USER:?DB_USER es obligatorio}
-      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD es obligatorio}
-    volumes:
-      - prestamos_db_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-P", "3306", "-uroot", "--password=${DB_ROOT_PASSWORD}"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
-    restart: unless-stopped
-
-  prestamos-api:
+﻿services:
+  api:
+    image: prestalab-${APP_ENV:-test}-api:${IMAGE_TAG:-${GIT_SHA:-local}}
     build:
       context: ./service
+      args:
+        GIT_SHA: ${GIT_SHA:-local}
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:-prestamos-db}:${DB_PORT:-3306}/${DB_NAME:?DB_NAME es obligatorio}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:-mysql}:${DB_PORT:-3306}/${DB_NAME:?DB_NAME es obligatorio}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: ${DB_USER:?DB_USER es obligatorio}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_SQL_INIT_MODE: never
+      SPRING_FLYWAY_ENABLED: "true"
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET es obligatorio}
       JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-1800}
       JWT_ISSUER: ${JWT_ISSUER:-prestalab}
@@ -33,25 +20,55 @@ services:
       PRESTALAB_SUPERADMIN_PASSWORD: ${PRESTALAB_SUPERADMIN_PASSWORD:?PRESTALAB_SUPERADMIN_PASSWORD es obligatorio}
       PRESTALAB_ENCARGADO_USERNAME: ${PRESTALAB_ENCARGADO_USERNAME:?PRESTALAB_ENCARGADO_USERNAME es obligatorio}
       PRESTALAB_ENCARGADO_PASSWORD: ${PRESTALAB_ENCARGADO_PASSWORD:?PRESTALAB_ENCARGADO_PASSWORD es obligatorio}
-    depends_on:
-      prestamos-db:
-        condition: service_healthy
-    ports:
-      - "${API_PORT:-8091}:8080"
+      INVENTORY_BASE_URL: ${INVENTORY_BASE_URL:?INVENTORY_BASE_URL es obligatorio}
+      PRESTALAB_INTEGRATION_KEY: ${PRESTALAB_INTEGRATION_KEY:?PRESTALAB_INTEGRATION_KEY es obligatorio}
+      INVENTORY_CONNECT_TIMEOUT_MS: ${INVENTORY_CONNECT_TIMEOUT_MS:-2000}
+      INVENTORY_READ_TIMEOUT_MS: ${INVENTORY_READ_TIMEOUT_MS:-5000}
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: never
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_COMPONENTS: never
+    networks:
+      db:
+      edge:
+        aliases:
+          - ${API_ALIAS:?API_ALIAS es obligatorio}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
     restart: unless-stopped
 
-  prestamos-web:
+  web:
+    image: prestalab-${APP_ENV:-test}-web:${IMAGE_TAG:-${GIT_SHA:-local}}
     build:
       context: ./client
       args:
+        GIT_SHA: ${GIT_SHA:-local}
         VITE_BASE_PATH: ${VITE_BASE_PATH:-/prestamos/}
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/prestamos-api/api/v1}
         VITE_ROUTER_BASENAME: ${VITE_ROUTER_BASENAME:-}
     depends_on:
-      - prestamos-api
-    ports:
-      - "${WEB_PORT:-5181}:80"
+      api:
+        condition: service_healthy
+    networks:
+      edge:
+        aliases:
+          - ${WEB_ALIAS:?WEB_ALIAS es obligatorio}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/prestamos/ || wget -q --spider http://127.0.0.1/test/prestamos/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     restart: unless-stopped
 
-volumes:
-  prestamos_db_data:
+networks:
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:?EDGE_NETWORK es obligatorio}
+  db:
+    external: true
+    name: ${DB_NETWORK:?DB_NETWORK es obligatorio}
+

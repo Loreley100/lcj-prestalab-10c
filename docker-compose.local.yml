@@ -1,0 +1,76 @@
+name: lcj-prestalab
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:?DB_NAME es obligatorio}
+      MYSQL_USER: ${DB_USER:?DB_USER es obligatorio}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD es obligatorio}
+    volumes:
+      - prestamos_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-P", "3306", "-uroot", "--password=${DB_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./service
+      args:
+        GIT_SHA: ${GIT_SHA:-local}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:-mysql}:${DB_PORT:-3306}/${DB_NAME:?DB_NAME es obligatorio}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:?DB_USER es obligatorio}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET es obligatorio}
+      JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-1800}
+      JWT_ISSUER: ${JWT_ISSUER:-prestalab}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-prestalab-api}
+      PRESTALAB_SUPERADMIN_USERNAME: ${PRESTALAB_SUPERADMIN_USERNAME:?PRESTALAB_SUPERADMIN_USERNAME es obligatorio}
+      PRESTALAB_SUPERADMIN_PASSWORD: ${PRESTALAB_SUPERADMIN_PASSWORD:?PRESTALAB_SUPERADMIN_PASSWORD es obligatorio}
+      PRESTALAB_ENCARGADO_USERNAME: ${PRESTALAB_ENCARGADO_USERNAME:?PRESTALAB_ENCARGADO_USERNAME es obligatorio}
+      PRESTALAB_ENCARGADO_PASSWORD: ${PRESTALAB_ENCARGADO_PASSWORD:?PRESTALAB_ENCARGADO_PASSWORD es obligatorio}
+      INVENTORY_BASE_URL: ${INVENTORY_BASE_URL:-http://inventlab-api:8080}
+      PRESTALAB_INTEGRATION_KEY: ${PRESTALAB_INTEGRATION_KEY:-cambia_esta_clave_de_integracion}
+      INVENTORY_CONNECT_TIMEOUT_MS: ${INVENTORY_CONNECT_TIMEOUT_MS:-2000}
+      INVENTORY_READ_TIMEOUT_MS: ${INVENTORY_READ_TIMEOUT_MS:-5000}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8091}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/v1/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./client
+      args:
+        VITE_BASE_PATH: ${VITE_BASE_PATH:-/prestamos/}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/prestamos-api/api/v1}
+        VITE_ROUTER_BASENAME: ${VITE_ROUTER_BASENAME:-}
+        GIT_SHA: ${GIT_SHA:-local}
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-5181}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/prestamos/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  prestamos_db_data:

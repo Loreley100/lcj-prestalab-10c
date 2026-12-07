@@ -38,6 +38,17 @@ inventlab:
   connect-timeout-ms: ${INVENTORY_CONNECT_TIMEOUT_MS:2000}
   read-timeout-ms: ${INVENTORY_READ_TIMEOUT_MS:5000}
 
+management:
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+
 server:
   port: 8080
   servlet:

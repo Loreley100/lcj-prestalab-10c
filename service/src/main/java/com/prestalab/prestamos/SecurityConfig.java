@@ -69,6 +69,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Login y error son públicos; el resto de auth exige token.
                         .requestMatchers("/auth/login", "/error").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator").permitAll()
                         .requestMatchers("/auth/**").authenticated()
                         // Consulta de historial/inventario/prestatarios: ambos roles autenticados.
                         // Las rutas legacy de escritura de préstamos (/prestamos POST/PATCH) están

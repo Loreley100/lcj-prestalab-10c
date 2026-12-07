@@ -25,9 +25,9 @@ Desde la raíz del repositorio:
 ```powershell
 Copy-Item .env.example .env
 # Editar .env con valores locales. No versionar .env.
-docker compose config --quiet
-docker compose up -d --build
-docker compose ps
+docker compose -f docker-compose.local.yml config --quiet
+docker compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml ps
 ```
 
 Abrir: `http://localhost:5181/prestamos/`
@@ -271,6 +271,58 @@ Procedimiento seguro de reconciliación (equipo):
 5. **Nunca** asignar equipo por coincidencia de nombre (caso IDs 2 y 3). **Nunca** borrar históricos ni modificar IDs/estados/fechas originales salvo la devolución/reconciliación documentada.
 6. **Verificar** que ya no quedan pendientes: la consulta del paso 3 debe devolver 0 filas. Solo entonces el bloqueo técnico permitirá nuevas altas.
 7. **Registrar** la evidencia de reconciliación (quién, cuándo, decisión por ID) fuera del repositorio.
+## Despliegue TEST / PROD (fase 2.6, integración EC2)
+
+Esta fase deja el repo listo para integración por el líder (infra compartida). **No se accede a EC2, no se hace commit/push ni despliegue real desde aquí.**
+
+### Separación de ambientes
+
+| Ambiente | Proyecto Compose | DB (MySQL compartido) | Red edge (externa) | Red db (externa) | Alias web | Alias API | Prefijo web | Prefijo API | INVENTORY_BASE_URL |
+|---|---|---|---|---|---|---|---|---|---|
+| TEST | `prestalab-test` | `prestamos_test` | `labconnect-test-edge` | `labconnect-test-db` | `prestalab-test-web` | `prestalab-test-api` | `/test/prestamos/` | `/test/prestamos-api/api/v1` | `http://inventlab-test-api:8080` |
+| PROD | `prestalab-prod` | `prestamos_db` | `labconnect-prod-edge` | `labconnect-prod-db` | `prestalab-prod-web` | `prestalab-prod-api` | `/prestamos/` | `/prestamos-api/api/v1` | `http://inventlab-prod-api:8080` |
+
+- Compose de despliegue: `docker-compose.yml` (sin puertos publicados al host; el proxy Nginx compartido enruta por la red edge).
+- Compose local (se conserva funcional): `docker-compose.local.yml` (MySQL local, web `5181`, API `8091`).
+- `ddl-auto=validate` en despliegue/local (validado por `application.yml` y override en compose); migraciones Flyway V1–V6.
+- Healthchecks: API `GET /api/v1/actuator/health` (UP), web `wget` a `/prestamos/`. `restart: unless-stopped`.
+- Trazabilidad: imágenes `prestalab-<env>-api/web:${IMAGE_TAG}` y label `org.opencontainers.image.revision=$GIT_SHA`.
+
+### Variables requeridas (Secret file Jenkins)
+
+Plantillas: `.env.test.example` y `.env.prod.example`. En Jenkins se cargan como **Secret file** con ID `prestalab-test-env` / `prestalab-prod-env` (no se imprimen ni se copian al log).
+
+Obligatorias: `APP_ENV`, `EDGE_NETWORK`, `DB_NETWORK`, `WEB_ALIAS`, `API_ALIAS`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `PRESTALAB_SUPERADMIN_USERNAME`, `PRESTALAB_SUPERADMIN_PASSWORD`, `PRESTALAB_ENCARGADO_USERNAME`, `PRESTALAB_ENCARGADO_PASSWORD`, `VITE_BASE_PATH`, `VITE_API_BASE_URL`, `INVENTORY_BASE_URL`, `PRESTALAB_INTEGRATION_KEY`. Opcionales con default: `JWT_EXPIRATION_SECONDS` (1800), `INVENTORY_CONNECT_TIMEOUT_MS` (2000), `INVENTORY_READ_TIMEOUT_MS` (5000), `GIT_SHA`.
+
+Notas: `DB_HOST=mysql` (servicio MySQL compartido en la red `labconnect-*-db`). `INVENTORY_BASE_URL` apunta al alias interno de InventLab (`inventlab-test-api:8080` / `inventlab-prod-api:8080`) por HTTP interno. La clave de integración **nunca** va al frontend.
+
+### Jenkins (dos jobs independientes)
+
+- Jobs: `prestalab-test` (rama `test`, credencial `prestalab-test-env`) y `prestalab-prod` (rama `prod`, credencial `prestalab-prod-env`). Mismo `Jenkinsfile` (Multibranch/pipeline) parametrizado (`DEPLOY_ENV=auto|test|prod`).
+- Protección concurrencia: `disableConcurrentBuilds()` (por job).
+- Credenciales: `withCredentials` tipo **Secret file**; se pasan por `--env-file "$ENV_FILE"` (sin `cat`, sin echo de secretos). El smoke lee credenciales del archivo sin imprimirlas.
+- Etapas: determinar ambiente/validar rama → pruebas Maven (`mvn -B -ntp test`) → pruebas de migraciones con MySQL real (Flyway V1–V6 sobre base vacía + rearranque con `validate`) → frontend `npm ci`, `lint`, `test`, `build` → `compose config --quiet` → build imágenes (SHA) → `up -d --remove-orphans` → smoke autenticado (health + login + `/auth/me` interno).
+
+### Integración (líder, en EC2)
+
+1. Confirmar redes/DB compartidos existentes (`labconnect-test-edge/db`, `labconnect-prod-edge/db`, servicio `mysql` con DB `prestamos_test` y `prestamos_db` y usuario con permisos).
+2. Crear credenciales Secret file en Jenkins: `prestalab-test-env` y `prestalab-prod-env` a partir de las plantillas (valores reales).
+3. Crear dos jobs apuntando a este repo/Jenkinsfile: uno para rama `test`, otro para `prod` (o Multibranch con ambas ramas).
+4. (Infraestructura compartida) Asegurar en el Nginx proxy los upstreams a `prestalab-test-web` / `prestalab-test-api` y `prestalab-prod-web` / `prestalab-prod-api` en las redes edge correspondientes, con rutas `/test/prestamos/`, `/test/prestamos-api/`, `/prestamos/`, `/prestamos-api/`.
+5. Ejecutar job de TEST; verificar smoke verde. Luego PROD.
+
+### Procedimiento de recuperación
+
+- **Fallo de despliegue:** revisar logs del stage fallido en Jenkins (no exponen secretos). `docker compose --project-name prestalab-<env> --env-file <envfile> -f docker-compose.yml ps` y `logs api|web`.
+- **Rollback:** redesplegar el commit SHA anterior conocido-bueno (reconstruir con ese `GIT_SHA`/`IMAGE_TAG`); las imágenes quedan taggeadas por SHA.
+- **DB/migraciones:** Flyway es forward-only; ante fallo de migración restaurar backup y corregir en una migración nueva (nunca editar V1–V6 aplicadas). Backup fuera del repo antes de cambios.
+- **Salud:** `GET /api/v1/actuator/health` debe responder `{"status":"UP"}`; web debe responder 200 en su prefijo.
+
+### Verificado localmente vs pendiente
+
+- **Verificado localmente (real):** `docker-compose.local.yml` conserva local (MySQL + web 5181 + API 8091). `compose config --quiet` OK para TEST y PROD (con redes externas simuladas). Builds aislados OK para ambos ambientes con prefijos correctos (`/test/prestamos/` y `/prestamos/`) e imágenes taggeadas por SHA (`phase26test`/`phase26prod`, luego limpiadas). Healthchecks/restart/ddl-auto=validate presentes en compose. Jenkinsfile estructurado (no ejecutado en Jenkins real). Backend tests: 39/0/0/2 (fase 2.4 previa).
+- **Pendiente en Jenkins/EC2 (no ejecutable aquí):** ejecución real de los dos jobs con credenciales Secret file, conexión a MySQL compartido y redes reales, enrutamiento del proxy Nginx compartido, smoke autenticado end-to-end sobre el proxy, y verificación con InventLab real.
+
 ## Persistencia y procedimiento de laboratorio
 
 Detener sin borrar datos:
@@ -391,3 +443,75 @@ Pendiente para dos ambientes (test/producción):
 - Reconciliación manual de los 5 préstamos activos históricos: antes de habilitar préstamos reales contra InventLab.
 - Entrega de la API real de InventLab (Nivel A) por parte del equipo de InventLab; la integración queda bloqueada hasta ese momento.
 - Despliegue de los builds TEST/PROD en EC2 y recarga coordinada del proxy compartido.
+
+
+## Despliegue TEST y PROD (fase 2.6)
+
+### Arquitectura local vs despliegue
+- Local: docker-compose.local.yml levanta MySQL propio, publica web en WEB_PORT (5181) y API en API_PORT (8091).
+- Despliegue: docker-compose.yml solo declara web y pi. Usa redes Docker externas y MySQL compartido; no publica puertos al host. El proxy Nginx compartido (fuera de este repo) enruta por prefijos.
+
+### Proyectos, bases y redes
+- Proyectos Compose: prestalab-test, prestalab-prod.
+- Bases MySQL: prestamos_test (TEST), prestamos_db (PROD).
+- Redes externas (creadas una vez en EC2):
+  - labconnect-test-edge, labconnect-test-db
+  - labconnect-prod-edge, labconnect-prod-db
+- Alias de servicio dentro de las redes:
+  - prestalab-test-web, prestalab-test-api
+  - prestalab-prod-web, prestalab-prod-api
+- MySQL se alcanza por alias mysql en la red DB del ambiente. DB_HOST=mysql.
+
+### Variables requeridas
+Cada ambiente usa un Secret file de Jenkins (prestalab-test-env o prestalab-prod-env) con todas las variables de .env.example. Las m�nimas por ambiente:
+
+| Variable | TEST | PROD |
+|---|---|---|
+| APP_ENV | 	est | prod |
+| EDGE_NETWORK | labconnect-test-edge | labconnect-prod-edge |
+| DB_NETWORK | labconnect-test-db | labconnect-prod-db |
+| WEB_ALIAS | prestalab-test-web | prestalab-prod-web |
+| API_ALIAS | prestalab-test-api | prestalab-prod-api |
+| DB_NAME | prestamos_test | prestamos_db |
+| INVENTORY_BASE_URL | http://inventlab-test-api:8080 | http://inventlab-prod-api:8080 |
+| VITE_BASE_PATH | /test/prestamos/ | /prestamos/ |
+| VITE_API_BASE_URL | /test/prestamos-api/api/v1 | /prestamos-api/api/v1 |
+| JWT_ISSUER / JWT_AUDIENCE | prestalab-test | prestalab-prod |
+
+Secretos obligatorios: DB_PASSWORD, DB_ROOT_PASSWORD (solo inicializaci�n), JWT_SECRET, PRESTALAB_SUPERADMIN_PASSWORD, PRESTALAB_ENCARGADO_PASSWORD, PRESTALAB_INTEGRATION_KEY. No versionar .env real ni imprimirlo.
+
+### Validaci�n Compose
+`powershell
+docker compose -f docker-compose.yml --env-file <archivo> -p prestalab-test config --quiet
+docker compose -f docker-compose.yml --env-file <archivo> -p prestalab-prod config --quiet
+`
+
+### Construcci�n aislada
+`powershell
+docker compose -f docker-compose.yml --env-file .env.test -p prestalab-test build
+docker compose -f docker-compose.yml --env-file .env.prod -p prestalab-prod build
+`
+
+### Rutas
+- PROD frontend: /prestamos/
+- PROD API: /prestamos-api/api/v1/...
+- TEST frontend: /test/prestamos/
+- TEST API: /test/prestamos-api/api/v1/...
+- Health API interno: /api/v1/actuator/health (sin detalle sensible).
+
+### Jenkins
+- Dos jobs independientes: prestalab-test y prestalab-prod.
+- Cada job obtiene el Jenkinsfile desde la rama correspondiente (	est o prod).
+- Credenciales: prestalab-test-env y prestalab-prod-env (Secret file).
+- disableConcurrentBuilds() evita despliegues concurrentes del mismo job.
+- Etapas: checkout, pruebas Maven, migraciones con MySQL desechable, 
+pm ci, lint, tests, build frontend, validaci�n Compose, build de im�genes, despliegue, espera de healthchecks y smoke autenticado.
+- La carga de credenciales usa withCredentials([file(...)]); no se usa set -x ni se imprimen secretos.
+
+### Recuperaci�n
+- No ejecutar docker compose down -v sobre el proyecto principal ni destruir el volumen MySQL.
+- Detener sin borrar datos: docker compose -p prestalab-<env> down.
+- Reanudar: docker compose -p prestalab-<env> --env-file <archivo> up -d.
+- Volver a una imagen anterior: desplegar la imagen/commit conocido con docker compose ... up -d usando el SHA anterior; no revertir migraciones Flyway autom�ticamente.
+- Respaldar la base MySQL antes de cambios relevantes. Las migraciones usan ddl-auto=validate.
+- Verificar persistencia con consultas SQL sobre la base correspondiente.
