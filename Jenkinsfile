@@ -84,8 +84,8 @@
                     docker network create "$NET" >/dev/null
                     docker run -d --name "$DB" --network "$NET" \
                       -e MYSQL_DATABASE=prestamos_test \
-                      -e MYSQL_USER=prestamos_app \
-                      -e MYSQL_PASSWORD=prestamos_app \
+                      -e MYSQL_USER=prestamos_test \
+                      -e MYSQL_PASSWORD=prestamos_test \
                       -e MYSQL_ROOT_PASSWORD=root \
                       mysql:8.0 >/dev/null
 
@@ -112,8 +112,8 @@
                       docker run -d --name "$NAME" --network "$NET" \
                         -v "$WORKSPACE/service/target:/app:ro" \
                         -e SPRING_DATASOURCE_URL="jdbc:mysql://${DB}:3306/prestamos_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
-                        -e SPRING_DATASOURCE_USERNAME=prestamos_app \
-                        -e SPRING_DATASOURCE_PASSWORD=prestamos_app \
+                        -e SPRING_DATASOURCE_USERNAME=prestamos_test \
+                        -e SPRING_DATASOURCE_PASSWORD=prestamos_test \
                         -e SPRING_JPA_HIBERNATE_DDL_AUTO=validate \
                         -e SPRING_FLYWAY_ENABLED=true \
                         -e JWT_SECRET=migration-test-secret-migration-test-secret-32 \
@@ -124,7 +124,7 @@
                         -e PRESTALAB_ENCARGADO_USERNAME=encargado \
                         -e PRESTALAB_ENCARGADO_PASSWORD=Test12345! \
                         -e INVENTORY_BASE_URL=http://inventlab-test-api:8080 \
-                        -e PRESTALAB_INTEGRATION_KEY=test-key \
+                        -e INVENTORY_INTEGRATION_KEY=test-key \
                         eclipse-temurin:21-jre \
                         java -jar "/app/${JAR_BASE}" >/dev/null
                       for i in $(seq 1 60); do

@@ -141,7 +141,7 @@ Todas se definen en `.env` (ignorado por Git). En Jenkins se cargan como Secret 
 | `VITE_API_BASE_URL` | URL pública de la API: `/prestamos-api/api/v1` local, `/test/prestamos-api/api/v1` TEST |
 | `VITE_ROUTER_BASENAME` | Opcional; por defecto se deriva de `VITE_BASE_PATH` sin barra final |
 | `INVENTORY_BASE_URL` | URL base del proveedor InventLab para el consumidor REST (fase 2.4) |
-| `PRESTALAB_INTEGRATION_KEY` | Clave de integración dedicada del consumidor PrestaLab |
+| `INVENTORY_INTEGRATION_KEY` | Clave de integración dedicada del consumidor PrestaLab |
 | `INVENTORY_CONNECT_TIMEOUT_MS` | Timeout de conexión al proveedor (ms, por defecto 2000) |
 | `INVENTORY_READ_TIMEOUT_MS` | Timeout de lectura al proveedor (ms, por defecto 5000) |
 
@@ -218,11 +218,11 @@ Variables de entorno (definidas en `.env` y `.env.example`):
 | Variable | Descripción |
 |---|---|
 | `INVENTORY_BASE_URL` | URL base del proveedor InventLab. Local: `http://inventlab-api:8080`, TEST: `http://inventlab-test-api:8080`, PROD: `http://inventlab-prod-api:8080`. |
-| `PRESTALAB_INTEGRATION_KEY` | Clave de integración dedicada del consumidor PrestaLab (alta entropía por ambiente). |
+| `INVENTORY_INTEGRATION_KEY` | Clave de integración dedicada del consumidor PrestaLab (alta entropía por ambiente). |
 | `INVENTORY_CONNECT_TIMEOUT_MS` | Timeout de conexión (ms). |
 | `INVENTORY_READ_TIMEOUT_MS` | Timeout de lectura (ms). |
 
-Seguridad: el cliente no reenvía el JWT de usuario a InventLab y nunca expone `PRESTALAB_INTEGRATION_KEY` al frontend de React. El frontend solo consume los endpoints públicos de PrestaLab (`/loans`, `/loans/{id}/return`, `/equipment-options`).
+Seguridad: el cliente no reenvía el JWT de usuario a InventLab y nunca expone `INVENTORY_INTEGRATION_KEY` al frontend de React. El frontend solo consume los endpoints públicos de PrestaLab (`/loans`, `/loans/{id}/return`, `/equipment-options`).
 
 Prácticas:
 
@@ -283,6 +283,7 @@ Esta fase deja el repo listo para integración por el líder (infra compartida).
 | PROD | `prestalab-prod` | `prestamos_db` | `labconnect-prod-edge` | `labconnect-prod-db` | `prestalab-prod-web` | `prestalab-prod-api` | `/prestamos/` | `/prestamos-api/api/v1` | `http://inventlab-prod-api:8080` |
 
 - Compose de despliegue: `docker-compose.yml` (sin puertos publicados al host; el proxy Nginx compartido enruta por la red edge).
+- Dominio EC2 definitivo: `labconnect-10c.duckdns.org` (lo atiende el proxy compartido). Rutas: TEST `https://labconnect-10c.duckdns.org/test/prestamos/` y `https://labconnect-10c.duckdns.org/test/prestamos-api/api/v1`; PROD `https://labconnect-10c.duckdns.org/prestamos/` y `https://labconnect-10c.duckdns.org/prestamos-api/api/v1`.
 - Compose local (se conserva funcional): `docker-compose.local.yml` (MySQL local, web `5181`, API `8091`).
 - `ddl-auto=validate` en despliegue/local (validado por `application.yml` y override en compose); migraciones Flyway V1–V6.
 - Healthchecks: API `GET /api/v1/actuator/health` (UP), web `wget` a `/prestamos/`. `restart: unless-stopped`.
@@ -292,9 +293,9 @@ Esta fase deja el repo listo para integración por el líder (infra compartida).
 
 Plantillas: `.env.test.example` y `.env.prod.example`. En Jenkins se cargan como **Secret file** con ID `prestalab-test-env` / `prestalab-prod-env` (no se imprimen ni se copian al log).
 
-Obligatorias: `APP_ENV`, `EDGE_NETWORK`, `DB_NETWORK`, `WEB_ALIAS`, `API_ALIAS`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `PRESTALAB_SUPERADMIN_USERNAME`, `PRESTALAB_SUPERADMIN_PASSWORD`, `PRESTALAB_ENCARGADO_USERNAME`, `PRESTALAB_ENCARGADO_PASSWORD`, `VITE_BASE_PATH`, `VITE_API_BASE_URL`, `INVENTORY_BASE_URL`, `PRESTALAB_INTEGRATION_KEY`. Opcionales con default: `JWT_EXPIRATION_SECONDS` (1800), `INVENTORY_CONNECT_TIMEOUT_MS` (2000), `INVENTORY_READ_TIMEOUT_MS` (5000), `GIT_SHA`.
+Obligatorias: `APP_ENV`, `EDGE_NETWORK`, `DB_NETWORK`, `WEB_ALIAS`, `API_ALIAS`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `PRESTALAB_SUPERADMIN_USERNAME`, `PRESTALAB_SUPERADMIN_PASSWORD`, `PRESTALAB_ENCARGADO_USERNAME`, `PRESTALAB_ENCARGADO_PASSWORD`, `VITE_BASE_PATH`, `VITE_API_BASE_URL`, `INVENTORY_BASE_URL`, `INVENTORY_INTEGRATION_KEY`. Opcionales con default: `JWT_EXPIRATION_SECONDS` (1800), `INVENTORY_CONNECT_TIMEOUT_MS` (2000), `INVENTORY_READ_TIMEOUT_MS` (5000), `GIT_SHA`.
 
-Notas: `DB_HOST=mysql` (servicio MySQL compartido en la red `labconnect-*-db`). `INVENTORY_BASE_URL` apunta al alias interno de InventLab (`inventlab-test-api:8080` / `inventlab-prod-api:8080`) por HTTP interno. La clave de integración **nunca** va al frontend.
+Notas: `DB_HOST=mysql`, `DB_PORT=3306` (servicio MySQL compartido en la red `labconnect-*-db`); base y usuario `prestamos_test` (TEST) y `prestamos_db` (PROD). `INVENTORY_BASE_URL` apunta al alias interno de InventLab (`inventlab-test-api:8080` / `inventlab-prod-api:8080`) por HTTP interno. La clave de integración **nunca** va al frontend.
 
 ### Jenkins (dos jobs independientes)
 
@@ -305,7 +306,7 @@ Notas: `DB_HOST=mysql` (servicio MySQL compartido en la red `labconnect-*-db`). 
 
 ### Integración (líder, en EC2)
 
-1. Confirmar redes/DB compartidos existentes (`labconnect-test-edge/db`, `labconnect-prod-edge/db`, servicio `mysql` con DB `prestamos_test` y `prestamos_db` y usuario con permisos).
+1. Confirmar redes/DB compartidos existentes (`labconnect-test-edge/db`, `labconnect-prod-edge/db`, servicio `mysql` en `mysql:3306` con bases/usuarios `prestamos_test` (TEST) y `prestamos_db` (PROD) y permisos correspondientes), dominio `labconnect-10c.duckdns.org` y rutas del proxy para ambos prefijos.
 2. Crear credenciales Secret file en Jenkins: `prestalab-test-env` y `prestalab-prod-env` a partir de las plantillas (valores reales).
 3. Crear dos jobs apuntando a este repo/Jenkinsfile: uno para rama `test`, otro para `prod` (o Multibranch con ambas ramas).
 4. (Infraestructura compartida) Asegurar en el Nginx proxy los upstreams a `prestalab-test-web` / `prestalab-test-api` y `prestalab-prod-web` / `prestalab-prod-api` en las redes edge correspondientes, con rutas `/test/prestamos/`, `/test/prestamos-api/`, `/prestamos/`, `/prestamos-api/`.
@@ -473,12 +474,13 @@ Cada ambiente usa un Secret file de Jenkins (prestalab-test-env o prestalab-prod
 | WEB_ALIAS | prestalab-test-web | prestalab-prod-web |
 | API_ALIAS | prestalab-test-api | prestalab-prod-api |
 | DB_NAME | prestamos_test | prestamos_db |
+| DB_HOST / DB_PORT / DB_USER | mysql / 3306 / prestamos_test | mysql / 3306 / prestamos_db |
 | INVENTORY_BASE_URL | http://inventlab-test-api:8080 | http://inventlab-prod-api:8080 |
 | VITE_BASE_PATH | /test/prestamos/ | /prestamos/ |
 | VITE_API_BASE_URL | /test/prestamos-api/api/v1 | /prestamos-api/api/v1 |
 | JWT_ISSUER / JWT_AUDIENCE | prestalab-test | prestalab-prod |
 
-Secretos obligatorios: DB_PASSWORD, DB_ROOT_PASSWORD (solo inicializaci�n), JWT_SECRET, PRESTALAB_SUPERADMIN_PASSWORD, PRESTALAB_ENCARGADO_PASSWORD, PRESTALAB_INTEGRATION_KEY. No versionar .env real ni imprimirlo.
+Secretos obligatorios: DB_PASSWORD, JWT_SECRET, PRESTALAB_SUPERADMIN_PASSWORD, PRESTALAB_ENCARGADO_PASSWORD, INVENTORY_INTEGRATION_KEY. (`DB_ROOT_PASSWORD` solo aplica al MySQL local de la plantilla base `.env.example`.) No versionar .env real ni imprimirlo.
 
 ### Validaci�n Compose
 `powershell
