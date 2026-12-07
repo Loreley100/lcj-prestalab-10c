@@ -70,9 +70,10 @@ public class SecurityConfig {
                         // Login y error son públicos; el resto de auth exige token.
                         .requestMatchers("/auth/login", "/error").permitAll()
                         .requestMatchers("/auth/**").authenticated()
-                        // Consulta de inventario y préstamos: ambos roles autenticados.
+                        // Consulta de inventario, prestatarios y préstamos: ambos roles autenticados.
                         .requestMatchers(HttpMethod.GET,
-                                "/prestamos/**", "/categorias/**", "/equipos/**")
+                                "/prestamos/**", "/categorias/**", "/equipos/**",
+                                "/borrowers", "/borrowers/**")
                         .hasAnyRole("SUPER_ADMIN", "ENCARGADO")
                         // Préstamos y devoluciones: ambos roles según PRESTALAB.
                         // La forma definitiva de estas rutas se ajusta en la fase 2.4.
@@ -82,6 +83,14 @@ public class SecurityConfig {
                         .hasAnyRole("SUPER_ADMIN", "ENCARGADO")
                         // Gestión de usuarios: solo SUPER_ADMIN.
                         .requestMatchers("/users/**")
+                        .hasRole("SUPER_ADMIN")
+                        // Prestatarios: alta, edición y baja lógica solo SUPER_ADMIN;
+                        // la consulta ya quedó permitida a ambos roles arriba.
+                        .requestMatchers(HttpMethod.POST, "/borrowers")
+                        .hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/borrowers/**")
+                        .hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/borrowers/**")
                         .hasRole("SUPER_ADMIN")
                         // Altas, cambios y bajas de catálogos: solo SUPER_ADMIN.
                         .requestMatchers(HttpMethod.POST, "/categorias/**", "/equipos/**")

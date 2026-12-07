@@ -9,6 +9,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -93,6 +95,8 @@ public class PrestamoService {
         // Idempotente: repetir la devolución deja el préstamo en DEVUELTO.
         if (!"DEVUELTO".equals(prestamo.getEstado())) {
             prestamo.setEstado("DEVUELTO");
+            prestamo.setStatus("RETURNED");
+            prestamo.setReturnedAt(LocalDateTime.now(ZoneOffset.UTC));
             prestamo = repository.saveAndFlush(prestamo);
         }
         return new PrestamoResponse(prestamo);

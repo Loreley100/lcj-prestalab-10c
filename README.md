@@ -2,7 +2,7 @@
 
 Registro de préstamos de equipos de laboratorio con catálogo de categorías y equipos. Cliente web en español, API Spring Boot y MySQL. El rol se determina en el servidor a partir del usuario autenticado.
 
-Esta versión corresponde a la fase 2.1: seguridad, API v1 y gestión de usuarios. Los préstamos conservan temporalmente las rutas antiguas hasta la fase 2.4.
+Esta versión corresponde a la fase 2.2: prestatarios e historial, además de la seguridad y gestión de usuarios de la fase 2.1. Los préstamos conservan temporalmente las rutas antiguas hasta la fase 2.4.
 
 ## Stack
 
@@ -31,7 +31,7 @@ docker compose ps
 
 Abrir: `http://localhost:5181/prestamos/`
 
-Las migraciones Flyway (`V1`, `V2`, `V3`, `V4`) se aplican solas al arrancar la API. `V4` renombra el rol persistido `SUPERADMIN` a `SUPER_ADMIN` y agrega el estado `activo` sin borrar usuarios, contraseñas, IDs ni préstamos.
+Las migraciones Flyway (`V1`–`V5`) se aplican solas al arrancar la API. `V4` renombra el rol persistido `SUPERADMIN` a `SUPER_ADMIN` y agrega el estado `activo` sin borrar usuarios, contraseñas, IDs ni préstamos. `V5` es aditiva: crea `borrowers` y agrega a `prestamos` las columnas de prestatario, equipo externo, fechas, autor y estado contractual sin alterar IDs, textos, estados ni fechas históricas.
 
 ## Rutas reales
 
@@ -42,6 +42,7 @@ Las migraciones Flyway (`V1`, `V2`, `V3`, `V4`) se aplican solas al arrancar la 
 | Login | `POST /prestamos-api/auth/login` |
 | Usuario actual | `GET /prestamos-api/auth/me` |
 | Usuarios | `GET/POST /prestamos-api/users`, `GET/PATCH /prestamos-api/users/{id}`, `PATCH /prestamos-api/users/{id}/status` |
+| Prestatarios | `GET/POST /prestamos-api/borrowers`, `GET/PATCH/DELETE /prestamos-api/borrowers/{id}` |
 | Préstamos | `GET/POST /prestamos-api/prestamos` |
 | Devolución temporal | `PATCH /prestamos-api/prestamos/{id}/devolucion` |
 | Categorías | `GET/POST /prestamos-api/categorias`, `GET/PUT/DELETE /prestamos-api/categorias/{id}` |
@@ -117,6 +118,9 @@ Todas se definen en `.env` (ignorado por Git). En Jenkins se cargan como Secret 
 | `/auth/login` | POST | 200 con credenciales válidas | 200 | 200 |
 | `/auth/me` | GET | 401 | 200 | 200 |
 | `/users...` | GET/POST/PATCH | 401 | 403 | 200/201 |
+| `/borrowers`, `/borrowers/{id}` | GET | 401 | 200 | 200 |
+| `/borrowers` | POST | 401 | 403 | 201 |
+| `/borrowers/{id}` | PATCH/DELETE | 401 | 403 | 200/204 |
 | `/prestamos` | GET | 401 | 200 | 200 |
 | `/prestamos` | POST | 401 | 201 | 201 |
 | `/prestamos/{id}/devolucion` | PATCH | 401 | 200 | 200 |
@@ -129,7 +133,7 @@ Criterios de error:
 - **403**: usuario autenticado sin permiso para la operación.
 - **400**: validación de entradas.
 - **404**: recurso inexistente.
-- **409**: conflicto de negocio (duplicados, equipo de baja, préstamo activo, categoría con equipos activos, último administrador activo).
+- **409**: conflicto de negocio (duplicados de usuario o prestatario, equipo de baja, préstamo activo, categoría con equipos activos, último administrador activo).
 
 Las respuestas de error usan `{ "code": "...", "message": "...", "fieldErrors": [...] }`; `fieldErrors` solo aparece en validaciones.
 
@@ -145,6 +149,18 @@ Solo `SUPER_ADMIN` puede administrar usuarios.
 
 El servidor protege al último `SUPER_ADMIN` activo: no se puede desactivar ni degradar, incluso con peticiones concurrentes. Las operaciones bloquean las filas de administradores activos antes de contar y modificar. Un usuario desactivado no puede iniciar sesión y sus tokens anteriores dejan de ser aceptados.
 
+## Prestatarios
+
+`SUPER_ADMIN` administra prestatarios; `ENCARGADO` solo consulta.
+
+- `POST /borrowers`: crea `{ code, fullName, type }` con `type` `STUDENT` o `TEACHER`; devuelve 201.
+- `GET /borrowers`: lista ordenada por `id`.
+- `GET /borrowers/{id}`: consulta un prestatario.
+- `PATCH /borrowers/{id}`: actualiza opcionalmente `code`, `fullName` y `type`.
+- `DELETE /borrowers/{id}`: aplica baja lógica (`active = false`) y responde 204. No borra la fila ni su historial; repetir la baja es idempotente.
+
+`code` es único en todo el catálogo, incluso para prestatarios inactivos. El listado incluye inactivos con `active: false` para conservar el historial.
+
 ## Flujo de catálogos y préstamos
 
 1. El `SUPER_ADMIN` crea usuarios, categorías y equipos (código de inventario único).
@@ -157,9 +173,15 @@ El servidor protege al último `SUPER_ADMIN` activo: no se puede desactivar ni d
 ## Datos históricos y baja de equipos
 
 - Los préstamos nuevos exigen `equipo_id` válido.
-- Los préstamos anteriores a la migración conservan su texto, ID, responsable y estado, con `equipo_id = NULL`.
+- Los préstamos anteriores a la migración conservan su texto, ID, responsable, estado y fechas (`issued_at` y `returned_at` quedan `NULL` porque no existían en el origen).
+- `V5` mapea el estado histórico de forma determinista: `PRESTADO` → `ACTIVE` y `DEVUELTO` → `RETURNED`. `created_by` se copia de `registrado_por` cuando existe. No se inventan prestatarios, fechas ni referencias de InventLab.
+- Las referencias locales (`equipo_id`) y externas (`equipment_id_external`, `equipment_code`, `equipment_name`) están separadas. En los históricos todas las referencias externas quedan `NULL` hasta la reconciliación.
 - La baja de un equipo solo se bloquea por un préstamo activo **enlazado por `equipo_id`**. No se atribuye un préstamo histórico a una unidad física por coincidencia de nombre.
 - La baja es lógica (`activo = 0`, `fecha_baja`) y conserva el historial.
+
+### Reconciliación previa a InventLab
+
+Antes de habilitar préstamos reales contra InventLab deben revisarse los 5 préstamos históricos activos (IDs 2, 3, 6, 8 y 9): todos tienen `equipo_id = NULL`, no tienen prestatario asociado y no poseen `equipment_id_external`. Los IDs 2 y 3 comparten el texto `Proyector A`, por lo que no se les debe asignar una unidad física solo por el nombre. La reconciliación requiere decisión manual del encargado; no se ejecutó en esta fase.
 
 ## Persistencia y procedimiento de laboratorio
 
@@ -212,7 +234,17 @@ Pruebas automatizadas del backend:
 docker run --rm -v "${PWD}\service:/app" -v prestalab-m2:/root/.m2 -w /app maven:3.9-eclipse-temurin-21 mvn -B test
 ```
 
-La fase 2.1 incorpora pruebas de JWT, inicialización idempotente y protección del último administrador. Las pruebas HTTP locales cubren login, `/auth/me`, permisos, tokens inválidos y vencidos, CRUD de usuarios, desactivación, cambio de rol, concurrencia del último administrador, persistencia y arranque sobre base vacía.
+La fase 2.1 incorpora pruebas de JWT, inicialización idempotente y protección del último administrador. La fase 2.2 agrega pruebas unitarias del CRUD de prestatarios: normalización, duplicados, validaciones, permisos, baja lógica idempotente e inexistentes. Las pruebas HTTP locales cubren login, `/auth/me`, permisos, tokens inválidos y vencidos, CRUD de usuarios y prestatarios, desactivación, cambio de rol, concurrencia del último administrador, compatibilidad del cliente antiguo, conservación histórica, persistencia, migración sobre base existente y arranque desde base vacía.
+
+`MigrationV5Test` verifica V5 sobre una base en V4 y sobre una base vacía. Se activa solo si se indican las credenciales raíz de MySQL:
+
+```powershell
+docker run --rm --network lcj-prestalab_default -v "${PWD}\service:/app" -v prestalab-m2:/root/.m2 -w /app `
+  -e PRESTALAB_MIGRATION_ROOT_URL="jdbc:mysql://prestamos-db:3306" `
+  -e PRESTALAB_MIGRATION_ROOT_USER=root `
+  -e PRESTALAB_MIGRATION_ROOT_PASSWORD="$env:DB_ROOT_PASSWORD" `
+  maven:3.9-eclipse-temurin-21 mvn -B test
+```
 
 ## Jenkins actual y configuración para dos ambientes
 
@@ -232,6 +264,8 @@ Pendiente para dos ambientes (test/producción):
 | Login, `/auth/me`, 401/403, token firmado, expiración, emisor y audiencia | Sí | Pendiente |
 | Matriz de permisos y CRUD de catálogos | Sí | Pendiente |
 | Gestión de usuarios, desactivación, cambio de rol y último administrador | Sí | Pendiente |
+| Prestatarios: CRUD, permisos, duplicados y baja lógica | Sí | Pendiente |
+| Conservación histórica de préstamos y mapeo de estados | Sí | Pendiente |
 | Flujo de préstamos con ambos roles y devolución | Sí | Pendiente |
 | Concurrencia (201 + 409) y restricción única | Sí | Pendiente |
 | Persistencia tras reinicio sin borrar volumen | Sí | Pendiente |
@@ -243,6 +277,7 @@ Pendiente para dos ambientes (test/producción):
 
 ## Alcance pendiente
 
-- Prestatarios, préstamos con vencimiento y contrato definitivo de devolución: fase 2.4.
-- React y cliente REST de InventLab: fases posteriores.
-- Integración real con InventLab: bloqueada hasta que el equipo comparta su API.
+- Contrato definitivo de préstamos (`/loans`), vencimientos y devolución con 409: fase 2.4.
+- Reconciliación manual de los 5 préstamos activos históricos: antes de habilitar préstamos reales contra InventLab.
+- UI de prestatarios en el cliente actual y migración a React: fases posteriores.
+- Consumidor de InventLab: bloqueado hasta que el equipo comparta su API; no se implementó en esta fase.
