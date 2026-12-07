@@ -2,11 +2,11 @@
 
 Registro de préstamos de equipos de laboratorio con catálogo de categorías y equipos. Cliente web en español, API Spring Boot y MySQL. El rol se determina en el servidor a partir del usuario autenticado.
 
-Esta versión corresponde a la fase 2.2: prestatarios e historial, además de la seguridad y gestión de usuarios de la fase 2.1. Los préstamos conservan temporalmente las rutas antiguas hasta la fase 2.4.
+Esta versión corresponde a la fase 2.3: frontend migrado a React, además de prestatarios e historial de la fase 2.2 y la seguridad de la fase 2.1. Los préstamos conservan temporalmente las rutas antiguas hasta la fase 2.4.
 
 ## Stack
 
-- Cliente: HTML, CSS y JavaScript vanilla servido por Nginx.
+- Cliente: React 18, Vite 5, React Router 6, Axios 1 y Tailwind CSS 3, servido por Nginx.
 - API: Spring Boot 3.3.5, Java 21, Spring Web, Spring Data JPA, Spring Security, JWT (jjwt), Flyway.
 - Base de datos: MySQL 8.0.
 - Orquestación: Docker Compose, proyecto `lcj-prestalab`.
@@ -16,6 +16,7 @@ Esta versión corresponde a la fase 2.2: prestatarios e historial, además de la
 - Docker Desktop con Docker Compose v2.
 - PowerShell 5.1 o superior.
 - `curl.exe` (incluido en Windows 10/11).
+- Node.js 20 o superior y npm 10 o superior solo para desarrollo local del frontend.
 
 ## Reproducción local en PowerShell
 
@@ -31,6 +32,16 @@ docker compose ps
 
 Abrir: `http://localhost:5181/prestamos/`
 
+Desarrollo del frontend sin reconstruir el contenedor (la API debe estar levantada en `8091`):
+
+```powershell
+cd client
+npm ci
+npm run dev
+```
+
+Vite usa `VITE_BASE_PATH` y `VITE_API_BASE_URL`; con los valores locales por defecto el cliente se sirve en `/prestamos/` y consume `/prestamos-api/api/v1`.
+
 Las migraciones Flyway (`V1`–`V5`) se aplican solas al arrancar la API. `V4` renombra el rol persistido `SUPERADMIN` a `SUPER_ADMIN` y agrega el estado `activo` sin borrar usuarios, contraseñas, IDs ni préstamos. `V5` es aditiva: crea `borrowers` y agrega a `prestamos` las columnas de prestatario, equipo externo, fechas, autor y estado contractual sin alterar IDs, textos, estados ni fechas históricas.
 
 ## Rutas reales
@@ -38,18 +49,20 @@ Las migraciones Flyway (`V1`–`V5`) se aplican solas al arrancar la API. `V4` r
 | Elemento | URL |
 |---|---|
 | Frontend local | `http://localhost:5181/prestamos/` |
-| API a través de Nginx | `http://localhost:5181/prestamos-api/` |
-| Login | `POST /prestamos-api/auth/login` |
-| Usuario actual | `GET /prestamos-api/auth/me` |
-| Usuarios | `GET/POST /prestamos-api/users`, `GET/PATCH /prestamos-api/users/{id}`, `PATCH /prestamos-api/users/{id}/status` |
-| Prestatarios | `GET/POST /prestamos-api/borrowers`, `GET/PATCH/DELETE /prestamos-api/borrowers/{id}` |
-| Préstamos | `GET/POST /prestamos-api/prestamos` |
-| Devolución temporal | `PATCH /prestamos-api/prestamos/{id}/devolucion` |
-| Categorías | `GET/POST /prestamos-api/categorias`, `GET/PUT/DELETE /prestamos-api/categorias/{id}` |
-| Equipos | `GET/POST /prestamos-api/equipos`, `GET/PUT/DELETE /prestamos-api/equipos/{id}` |
+| Pantallas | `/prestamos/`, `/prestamos/login`, `/prestamos/prestamos`, `/prestamos/historial`, `/prestamos/prestatarios`, `/prestamos/usuarios`, `/prestamos/catalogos` |
+| API a través de Nginx | `http://localhost:5181/prestamos-api/api/v1/` |
+| Login | `POST /prestamos-api/api/v1/auth/login` |
+| Usuario actual | `GET /prestamos-api/api/v1/auth/me` |
+| Ruta antigua compatible | `POST /prestamos-api/auth/login`, `GET /prestamos-api/auth/me` |
+| Usuarios | `GET/POST /prestamos-api/api/v1/users`, `GET/PATCH /prestamos-api/api/v1/users/{id}`, `PATCH /prestamos-api/api/v1/users/{id}/status` |
+| Prestatarios | `GET/POST /prestamos-api/api/v1/borrowers`, `GET/PATCH/DELETE /prestamos-api/api/v1/borrowers/{id}` |
+| Préstamos | `GET/POST /prestamos-api/api/v1/prestamos` |
+| Devolución temporal | `PATCH /prestamos-api/api/v1/prestamos/{id}/devolucion` |
+| Categorías | `GET/POST /prestamos-api/api/v1/categorias`, `GET/PUT/DELETE /prestamos-api/api/v1/categorias/{id}` |
+| Equipos | `GET/POST /prestamos-api/api/v1/equipos`, `GET/PUT/DELETE /prestamos-api/api/v1/equipos/{id}` |
 | API directa (solo depuración) | `http://localhost:8091/api/v1/...` |
 
-Nginx elimina el prefijo externo `/prestamos-api/` y lo reenvía a la API interna bajo `/api/v1/`. El cliente vanilla sigue usando las rutas externas antiguas durante la transición.
+Nginx elimina el prefijo externo `/prestamos-api/api/v1/` y lo reenvía a la API interna bajo `/api/v1/`. El cliente React usa esa ruta; las rutas antiguas `/prestamos-api/<recurso>` se conservan solo por compatibilidad.
 
 Compatibilidad temporal:
 
@@ -77,6 +90,22 @@ Respuesta 200:
 ```
 
 El JWT usa algoritmo explícito HS256, emisor y audiencia configurables, y expiración configurable en segundos. El servidor vuelve a consultar el usuario en cada petición protegida: una desactivación o un cambio de rol invalida de inmediato los permisos del token anterior, aunque el token siga vigente.
+
+## Frontend React
+
+El cliente usa React, Vite, React Router, Axios y Tailwind CSS. Pantallas implementadas:
+
+- Login y cierre de sesión.
+- Panel con resumen de préstamos, equipos, prestatarios y usuarios.
+- Administración de usuarios, solo `SUPER_ADMIN`.
+- Prestatarios: administración para `SUPER_ADMIN` y consulta para `ENCARGADO`.
+- Préstamos activos, registro y devolución.
+- Historial completo con filtros por estado, origen y texto.
+- Catálogo local de categorías y equipos para conservar la funcionalidad previa.
+
+El token JWT se guarda exclusivamente en memoria. No se usa `localStorage`, `sessionStorage` ni cookies: al recargar la página se requiere un nuevo login. Axios adjunta el token, cierra la sesión ante un 401, muestra mensajes de 403 y traduce los errores de validación del backend. La interfaz incluye estados de carga, vacío, error, éxito y confirmaciones para altas sensibles, bajas y devoluciones.
+
+Los préstamos y el historial ya muestran las columnas previstas para la fase 2.4 (`borrowerId`, equipo externo, fechas, autor y estado contractual), pero no simulan InventLab ni presentan el catálogo local como inventario externo. El alta actual sigue enviando `equipoId` y `responsable` a la API existente.
 
 ## Puertos
 
@@ -108,6 +137,11 @@ Todas se definen en `.env` (ignorado por Git). En Jenkins se cargan como Secret 
 | `PRESTALAB_SUPERADMIN_PASSWORD` | Clave del usuario inicial `SUPER_ADMIN` |
 | `PRESTALAB_ENCARGADO_USERNAME` | Usuario inicial `ENCARGADO` |
 | `PRESTALAB_ENCARGADO_PASSWORD` | Clave del usuario inicial `ENCARGADO` |
+| `VITE_BASE_PATH` | Base pública de Vite y de los assets: `/prestamos/` local, `/test/prestamos/` TEST |
+| `VITE_API_BASE_URL` | URL pública de la API: `/prestamos-api/api/v1` local, `/test/prestamos-api/api/v1` TEST |
+| `VITE_ROUTER_BASENAME` | Opcional; por defecto se deriva de `VITE_BASE_PATH` sin barra final |
+
+Las variables `VITE_*` se incorporan al build y son públicas; no deben contener secretos. Docker Compose las recibe como argumentos de build y el Dockerfile multietapa ejecuta `npm ci` y `npm run build`.
 
 `DatosIniciales` solo crea los usuarios que faltan. Nunca sobrescribe una contraseña, un rol o un estado existente al reiniciar.
 
@@ -126,6 +160,8 @@ Todas se definen en `.env` (ignorado por Git). En Jenkins se cargan como Secret 
 | `/prestamos/{id}/devolucion` | PATCH | 401 | 200 | 200 |
 | `/categorias`, `/equipos` | GET | 401 | 200 | 200 |
 | `/categorias`, `/equipos` | POST/PUT/DELETE | 401 | 403 | 201/200/204 |
+
+El frontend refleja esta matriz: oculta la administración de usuarios y las acciones de escritura de prestatarios y catálogos a `ENCARGADO`, y mantiene visibles préstamos, devoluciones e historial para ambos roles. La autorización real sigue aplicándose en el servidor.
 
 Criterios de error:
 
@@ -236,6 +272,24 @@ docker run --rm -v "${PWD}\service:/app" -v prestalab-m2:/root/.m2 -w /app maven
 
 La fase 2.1 incorpora pruebas de JWT, inicialización idempotente y protección del último administrador. La fase 2.2 agrega pruebas unitarias del CRUD de prestatarios: normalización, duplicados, validaciones, permisos, baja lógica idempotente e inexistentes. Las pruebas HTTP locales cubren login, `/auth/me`, permisos, tokens inválidos y vencidos, CRUD de usuarios y prestatarios, desactivación, cambio de rol, concurrencia del último administrador, compatibilidad del cliente antiguo, conservación histórica, persistencia, migración sobre base existente y arranque desde base vacía.
 
+Pruebas y build del frontend:
+
+```powershell
+cd client
+npm ci
+npm run lint
+npm run test
+npm run build
+```
+
+Para un build de TEST sin publicar:
+
+```powershell
+$env:VITE_BASE_PATH = '/test/prestamos/'
+$env:VITE_API_BASE_URL = '/test/prestamos-api/api/v1'
+npm run build
+```
+
 `MigrationV5Test` verifica V5 sobre una base en V4 y sobre una base vacía. Se activa solo si se indican las credenciales raíz de MySQL:
 
 ```powershell
@@ -270,7 +324,10 @@ Pendiente para dos ambientes (test/producción):
 | Concurrencia (201 + 409) y restricción única | Sí | Pendiente |
 | Persistencia tras reinicio sin borrar volumen | Sí | Pendiente |
 | Arranque desde cero aislado (proyecto/puertos/volumen) | Sí | Pendiente |
+| Frontend React: lint, pruebas esenciales y build | Sí | Pendiente |
 | UI por rol y pantalla estrecha | Sí | Pendiente |
+| Recarga de rutas profundas y carga de JS/CSS por Nginx | Sí | Pendiente |
+| Build TEST con prefijos `/test/...` | Sí (local, sin desplegar) | Pendiente |
 | Nginx compartido, HTTPS, DNS y despliegue EC2 | No | Pendiente |
 | Jenkins con dos ambientes y credenciales separadas | No | Pendiente |
 | Respaldo/restauración automatizada en EC2 | No | Pendiente |
@@ -279,5 +336,6 @@ Pendiente para dos ambientes (test/producción):
 
 - Contrato definitivo de préstamos (`/loans`), vencimientos y devolución con 409: fase 2.4.
 - Reconciliación manual de los 5 préstamos activos históricos: antes de habilitar préstamos reales contra InventLab.
-- UI de prestatarios en el cliente actual y migración a React: fases posteriores.
+- Contrato definitivo de préstamos (`/loans`, vencimiento y devolución con 409): fase 2.4.
 - Consumidor de InventLab: bloqueado hasta que el equipo comparta su API; no se implementó en esta fase.
+- Despliegue de los builds TEST/PROD en EC2 y recarga coordinada del proxy compartido.

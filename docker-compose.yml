@@ -43,6 +43,10 @@ services:
   prestamos-web:
     build:
       context: ./client
+      args:
+        VITE_BASE_PATH: ${VITE_BASE_PATH:-/prestamos/}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/prestamos-api/api/v1}
+        VITE_ROUTER_BASENAME: ${VITE_ROUTER_BASENAME:-}
     depends_on:
       - prestamos-api
     ports:

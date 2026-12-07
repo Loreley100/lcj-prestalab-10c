@@ -36,7 +36,7 @@ pipeline {
                                 CODE=$(curl -s -o /dev/null -w '%{http_code}' \
                                     -H 'Content-Type: application/json' \
                                     --data-binary "$BODY" \
-                                    "http://localhost:${WEB_PORT:-5181}/prestamos-api/auth/login")
+                                    "http://localhost:${WEB_PORT:-5181}/prestamos-api/api/v1/auth/login")
                                 test "$CODE" = "200"
                             '''
                         )
