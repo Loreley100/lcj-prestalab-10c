@@ -1,6 +1,5 @@
 package com.prestalab.prestamos;
 
-import com.prestalab.prestamos.integration.InventLabClient;
 import com.prestalab.prestamos.integration.InventLabEquipmentResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -20,23 +19,16 @@ import java.util.List;
 public class LoanController {
 
     private final PrestamoService prestamoService;
-    private final InventLabClient inventLabClient;
 
-    public LoanController(PrestamoService prestamoService, InventLabClient inventLabClient) {
+    public LoanController(PrestamoService prestamoService) {
         this.prestamoService = prestamoService;
-        this.inventLabClient = inventLabClient;
     }
 
     @GetMapping("/equipment-options")
     public List<InventLabEquipmentResponse> equipmentOptions(
             @RequestParam(name = "status", required = false) String status) {
-        // Contrato fase 2.4: solo equipos disponibles del proveedor.
-        if (status == null || "AVAILABLE".equals(status)) {
-            return inventLabClient.listarDisponibles();
-        }
-        return inventLabClient.listarDisponibles().stream()
-                .filter(e -> status.equals(e.status()))
-                .toList();
+        // Contrato fase 2.4: equipos disponibles del proveedor sin prestamo activo local.
+        return prestamoService.listarEquiposDisponibles(status);
     }
 
     @GetMapping("/loans")

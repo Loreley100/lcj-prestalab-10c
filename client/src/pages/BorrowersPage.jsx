@@ -38,6 +38,18 @@ function FormularioPrestatario({ prestatario, onGuardar, onCancelar, guardando }
   const [errorGeneral, setErrorGeneral] = useState('')
   const esEdicion = Boolean(prestatario)
 
+  const limpiarErrorCampo = (campo) => {
+    setErrores((anteriores) => {
+      if (!anteriores[campo]) {
+        return anteriores
+      }
+      const resto = { ...anteriores }
+      delete resto[campo]
+      return resto
+    })
+    setErrorGeneral('')
+  }
+
   const enviar = async (evento) => {
     evento.preventDefault()
     const nuevosErrores = {}
@@ -75,7 +87,10 @@ function FormularioPrestatario({ prestatario, onGuardar, onCancelar, guardando }
         <Input
           id="prestatario-code"
           value={code}
-          onChange={(evento) => setCode(evento.target.value)}
+          onChange={(evento) => {
+            setCode(evento.target.value)
+            limpiarErrorCampo('code')
+          }}
           maxLength={50}
           placeholder="EST-001"
           autoFocus
@@ -86,14 +101,20 @@ function FormularioPrestatario({ prestatario, onGuardar, onCancelar, guardando }
         <Input
           id="prestatario-name"
           value={fullName}
-          onChange={(evento) => setFullName(evento.target.value)}
+          onChange={(evento) => {
+            setFullName(evento.target.value)
+            limpiarErrorCampo('fullName')
+          }}
           maxLength={150}
           placeholder="Nombre y apellidos"
         />
       </Field>
 
       <Field label="Tipo" htmlFor="prestatario-type" required error={errores.type}>
-        <Select id="prestatario-type" value={type} onChange={(evento) => setType(evento.target.value)}>
+        <Select id="prestatario-type" value={type} onChange={(evento) => {
+          setType(evento.target.value)
+          limpiarErrorCampo('type')
+        }}>
           <option value="STUDENT">Estudiante</option>
           <option value="TEACHER">Docente</option>
         </Select>
