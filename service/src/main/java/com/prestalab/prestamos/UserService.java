@@ -102,6 +102,10 @@ public class UserService {
             objetivo.setRol(request.role());
         }
 
+        if (request.password() != null && !request.password().isBlank()) {
+            objetivo.setPassword(passwordEncoder.encode(request.password()));
+        }
+
         objetivo = usuarioRepository.saveAndFlush(objetivo);
         return UserResponse.from(objetivo);
     }
