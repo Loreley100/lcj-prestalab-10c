@@ -46,6 +46,8 @@ describe('BorrowersPage (formularios reales fase 2.3/2.4)', () => {
     await waitFor(() => expect(screen.getByText(/El código es obligatorio/)).toBeTruthy())
 
     fireEvent.change(screen.getByLabelText(/Código/), { target: { value: 'EST-002' } })
+    await waitFor(() => expect(screen.queryByText(/El código es obligatorio/)).toBeNull())
+    expect(screen.getByText(/El nombre completo es obligatorio/)).toBeTruthy()
     fireEvent.change(screen.getByLabelText(/Nombre completo/), { target: { value: 'Ana Perez' } })
     fireEvent.change(screen.getByLabelText(/Tipo/), { target: { value: 'STUDENT' } })
 

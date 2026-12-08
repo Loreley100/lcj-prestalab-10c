@@ -66,8 +66,7 @@ export function LoginPage() {
               Equipos prestados, devoluciones e historial en un solo lugar.
             </h1>
             <p className="mt-4 max-w-lg text-sm leading-relaxed text-brand-100 sm:text-base">
-              Administra usuarios, prestatarios y el catálogo local de PrestaLab. La integración con
-              InventLab se habilitará en una fase posterior.
+              Gestiona usuarios, prestatarios, préstamos y devoluciones con integración a InventLab.
             </p>
           </div>
         </div>
@@ -116,7 +115,10 @@ export function LoginPage() {
                   autoComplete="username"
                   maxLength={100}
                   value={username}
-                  onChange={(evento) => setUsername(evento.target.value)}
+                  onChange={(evento) => {
+                    setUsername(evento.target.value)
+                    setError('')
+                  }}
                   placeholder="Tu usuario"
                   autoFocus
                 />
@@ -130,7 +132,10 @@ export function LoginPage() {
                   autoComplete="current-password"
                   maxLength={255}
                   value={password}
-                  onChange={(evento) => setPassword(evento.target.value)}
+                  onChange={(evento) => {
+                    setPassword(evento.target.value)
+                    setError('')
+                  }}
                   placeholder="••••••••"
                 />
               </Field>
@@ -152,7 +157,7 @@ export function LoginPage() {
           </div>
 
           <p className="mt-4 text-center text-xs text-slate-400">
-            PrestaLab · Fase 2.3 · Interfaz React
+            PrestaLab · LabConnect
           </p>
         </div>
       </section>

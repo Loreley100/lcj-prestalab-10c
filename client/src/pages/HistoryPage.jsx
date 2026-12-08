@@ -242,12 +242,9 @@ export function HistoryPage() {
       </Card>
 
       <Alert tone="info" className="mt-5">
-        <span className="font-semibold">Contrato definitivo (fase 2.4):</span> el alta de préstamo usa{' '}
-        <code className="rounded bg-white/70 px-1 py-0.5">POST /loans</code> con <code className="rounded bg-white/70 px-1 py-0.5">borrowerId</code>,{' '}
-        <code className="rounded bg-white/70 px-1 py-0.5">equipmentId</code> y <code className="rounded bg-white/70 px-1 py-0.5">dueAt</code>
-        , y la devolución usa <code className="rounded bg-white/70 px-1 py-0.5">POST /loans/&#123;id&#125;/return</code>. La
-        validación del proveedor y el control de unicidad activo se ejecutan en backend. Los registros históricos se
-        conservan sin alterar.
+        <span className="font-semibold">Sobre el historial:</span> los préstamos conservan el equipo,
+        el prestatario y las fechas tal como se capturaron. Las devoluciones actualizan el estado del
+        préstamo, pero no borran registros anteriores.
       </Alert>
     </>
   )

@@ -77,14 +77,31 @@ export function LoansPage() {
   )
 
   const equiposDisponibles = useMemo(
-    () => equipos.filter((equipo) => equipo.status === 'AVAILABLE'),
-    [equipos],
+    () => {
+      const prestados = new Set(activos.map((prestamo) => prestamo.equipmentId).filter(Boolean))
+      return equipos.filter(
+        (equipo) => equipo.status === 'AVAILABLE' && !prestados.has(equipo.id),
+      )
+    },
+    [equipos, activos],
   )
 
   const prestatariosActivos = useMemo(
     () => prestatarios.filter((prestatario) => prestatario.active),
     [prestatarios],
   )
+
+  const limpiarErrorCampo = (campo) => {
+    setErrores((anteriores) => {
+      if (!anteriores[campo]) {
+        return anteriores
+      }
+      const resto = { ...anteriores }
+      delete resto[campo]
+      return resto
+    })
+    setErrorFormulario('')
+  }
 
   const registrar = async (evento) => {
     evento.preventDefault()
@@ -177,7 +194,7 @@ export function LoansPage() {
         <Card className="h-fit">
           <CardHeader
             title="Registrar préstamo"
-            description="El backend valida el prestatario activo y la disponibilidad del equipo en InventLab."
+            description="Validamos el prestatario activo y la disponibilidad del equipo en InventLab antes de registrar el préstamo."
           />
           <form onSubmit={registrar} className="grid gap-4 p-5" noValidate>
             {errorFormulario ? <Alert tone="error">{errorFormulario}</Alert> : null}
@@ -191,7 +208,10 @@ export function LoansPage() {
               <Select
                 id="prestamo-prestatario"
                 value={borrowerId}
-                onChange={(evento) => setBorrowerId(evento.target.value)}
+                onChange={(evento) => {
+                  setBorrowerId(evento.target.value)
+                  limpiarErrorCampo('borrowerId')
+                }}
               >
                 <option value="">Selecciona un prestatario</option>
                 {prestatariosActivos.map((prestatario) => (
@@ -206,7 +226,10 @@ export function LoansPage() {
               <Select
                 id="prestamo-equipo"
                 value={equipoId}
-                onChange={(evento) => setEquipoId(evento.target.value)}
+                onChange={(evento) => {
+                  setEquipoId(evento.target.value)
+                  limpiarErrorCampo('equipoId')
+                }}
                 disabled={equiposDisponibles.length === 0}
               >
                 <option value="">
@@ -227,16 +250,18 @@ export function LoansPage() {
                 id="prestamo-dueAt"
                 type="datetime-local"
                 value={dueAt}
-                onChange={(evento) => setDueAt(evento.target.value)}
+                onChange={(evento) => {
+                  setDueAt(evento.target.value)
+                  limpiarErrorCampo('dueAt')
+                }}
               />
             </Field>
 
             <div className="rounded-xl border border-brand-100 bg-brand-50 p-3 text-xs leading-relaxed text-brand-900">
-              <p className="font-bold">Contrato definitivo (fase 2.4)</p>
+              <p className="font-bold">Selección de equipos</p>
               <p className="mt-1">
-                El préstamo se registra con <code className="rounded bg-white/70 px-1 py-0.5">borrowerId</code>,{' '}
-                <code className="rounded bg-white/70 px-1 py-0.5">equipmentId</code> y <code className="rounded bg-white/70 px-1 py-0.5">dueAt</code>.
-                La validación del proveedor y el control de unicidad activo se ejecutan en backend.
+                Solo verás equipos disponibles en InventLab que no tengan un préstamo activo. Al
+                registrar el préstamo, el equipo se retira de la lista hasta que se devuelva.
               </p>
             </div>
 
@@ -300,9 +325,8 @@ export function LoansPage() {
           )}
 
           <div className="border-t border-slate-100 px-5 py-4 text-xs leading-relaxed text-slate-500">
-            La devolución usa el contrato definitivo <code className="rounded bg-slate-100 px-1 py-0.5">POST /loans/&#123;id&#125;/return</code>.
-            El alta usa <code className="rounded bg-slate-100 px-1 py-0.5">POST /loans</code> con <code className="rounded bg-slate-100 px-1 py-0.5">borrowerId</code>,{' '}
-            <code className="rounded bg-slate-100 px-1 py-0.5">equipmentId</code> y <code className="rounded bg-slate-100 px-1 py-0.5">dueAt</code>.
+            Al registrar una devolución, el equipo se libera y vuelve a estar disponible para un
+            nuevo préstamo si InventLab lo reporta disponible.
           </div>
         </Card>
       </div>

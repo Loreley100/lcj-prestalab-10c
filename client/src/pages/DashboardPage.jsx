@@ -222,8 +222,8 @@ export function DashboardPage() {
                       <h2 className="font-bold text-amber-900">Reconciliación pendiente</h2>
                       <p className="mt-1 text-sm leading-relaxed text-amber-800">
                         Hay {resumen.historicosActivos.length} préstamos activos históricos sin equipo local,
-                        prestatario ni referencia externa. Deben revisarse antes de habilitar préstamos reales
-                        con InventLab.
+                        prestatario ni referencia externa. Deben revisarse antes de registrar nuevos
+                        préstamos.
                       </p>
                       <Link to="/historial" className="mt-3 inline-flex text-sm font-bold text-amber-900 underline">
                         Revisar historial
@@ -234,23 +234,24 @@ export function DashboardPage() {
               </Card>
 
               <Card>
-                <CardHeader title="Contrato de préstamos" description="Estado de la fase 2.4." />
+                <CardHeader title="Operación de préstamos" description="Flujo disponible en PrestaLab." />
                 <div className="space-y-3 p-5 text-sm text-slate-600">
                   <div className="flex items-center justify-between gap-3">
                     <span>Alta de préstamo</span>
-                    <Badge tone="blue">Actual</Badge>
+                    <Badge tone="blue">Disponible</Badge>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span>Devolución y vencimiento</span>
-                    <Badge tone="green">Actual</Badge>
+                    <Badge tone="green">Disponible</Badge>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span>Equipos de InventLab</span>
-                    <Badge tone="slate">Pendiente proveedor</Badge>
+                    <Badge tone="blue">Integrado</Badge>
                   </div>
                   <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
-                    El inventario consultado es el del proveedor de InventLab. La integración con
-                    operaciones de reserva se habilitará en una fase posterior.
+                    El selector muestra los equipos que InventLab reporta disponibles y que no tienen
+                    un préstamo activo. Al devolver un equipo, vuelve a estar disponible para un nuevo
+                    préstamo.
                   </p>
                 </div>
               </Card>

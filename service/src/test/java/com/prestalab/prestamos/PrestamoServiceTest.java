@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -228,8 +229,30 @@ class PrestamoServiceTest {
     }
 
     @Test
-    void creaLoanPermiteAltaCuandoNoHayHistoricosPendientes() {
-        when(repository.existsByStatusAndEquipmentIdIsNull("ACTIVE")).thenReturn(false);
+    void equipmentOptionsExcluyeEquiposConPrestamoActivoLocal() {
+        when(inventLabClient.listarDisponibles()).thenReturn(List.of(
+                new InventLabEquipmentResponse(42L, "EQ-001", "Multímetro", "Electrónica", "Lab A", "AVAILABLE"),
+                new InventLabEquipmentResponse(7L, "EQ-007", "Osciloscopio", "Electrónica", "Lab A", "AVAILABLE")));
+        when(repository.findEquipmentIdsByStatus("ACTIVE")).thenReturn(List.of(42L));
+
+        List<InventLabEquipmentResponse> opciones = service.listarEquiposDisponibles(null);
+
+        assertThat(opciones).extracting(InventLabEquipmentResponse::id).containsExactly(7L);
+    }
+
+    @Test
+    void equipmentOptionsReapareceCuandoElPrestamoYaNoEstaActivo() {
+        when(inventLabClient.listarDisponibles()).thenReturn(List.of(
+                new InventLabEquipmentResponse(42L, "EQ-001", "Multímetro", "Electrónica", "Lab A", "AVAILABLE")));
+        when(repository.findEquipmentIdsByStatus("ACTIVE")).thenReturn(List.of());
+
+        List<InventLabEquipmentResponse> opciones = service.listarEquiposDisponibles("AVAILABLE");
+
+        assertThat(opciones).extracting(InventLabEquipmentResponse::id).containsExactly(42L);
+    }
+
+    @Test
+    void creaLoanPermiteAltaCuandoNoHayHistoricosPendientes() {        when(repository.existsByStatusAndEquipmentIdIsNull("ACTIVE")).thenReturn(false);
         Borrower borrower = borrower(1L, "EST-001", "Ana Perez");
         when(borrowerRepository.findById(1L)).thenReturn(Optional.of(borrower));
         when(inventLabClient.consultarEquipo(42L))
