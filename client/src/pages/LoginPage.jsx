@@ -63,10 +63,10 @@ export function LoginPage() {
           <div className="mt-12 max-w-xl lg:mt-20">
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-brand-300">Control y trazabilidad</p>
             <h1 className="mt-3 text-3xl font-extrabold leading-tight sm:text-4xl lg:text-5xl">
-              Equipos prestados, devoluciones e historial en un solo lugar.
+              .
             </h1>
             <p className="mt-4 max-w-lg text-sm leading-relaxed text-brand-100 sm:text-base">
-              Gestiona usuarios, prestatarios, préstamos y devoluciones con integración a InventLab.
+              .
             </p>
           </div>
         </div>
