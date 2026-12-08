@@ -148,7 +148,7 @@ export function Layout() {
         </div>
 
         <p className="mt-4 text-[11px] leading-relaxed text-brand-300">
-          Catálogo local de PrestaLab. La integración con InventLab sigue pendiente.
+          Préstamos de laboratorio con integración a InventLab.
         </p>
       </aside>
 

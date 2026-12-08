@@ -14,7 +14,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -65,6 +67,21 @@ public class PrestamoService {
                 .sorted(Comparator.comparing(Prestamo::getId))
                 .map(PrestamoResponse::new)
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Opciones para el selector de equipos: equipos que el proveedor reporta como
+     * disponibles y que ademas no tienen un prestamo activo registrado en PrestaLab.
+     * InventLab no cambia el estado del equipo al registrar el prestamo local, por
+     * eso la exclusion de equipos prestados se resuelve aqui y no solo en el cliente.
+     */
+    public List<InventLabEquipmentResponse> listarEquiposDisponibles(String status) {
+        List<InventLabEquipmentResponse> disponibles = inventLabClient.listarDisponibles();
+        Set<Long> prestados = new HashSet<>(repository.findEquipmentIdsByStatus("ACTIVE"));
+        return disponibles.stream()
+                .filter(equipo -> !prestados.contains(equipo.id()))
+                .filter(equipo -> status == null || "AVAILABLE".equals(status) || status.equals(equipo.status()))
+                .toList();
     }
 
     public PrestamoResponse obtener(Long id) {

@@ -46,6 +46,8 @@ describe('UsersPage (formularios reales fase 2.3/2.4)', () => {
     await waitFor(() => expect(screen.getByText(/El nombre de usuario es obligatorio/)).toBeTruthy())
 
     fireEvent.change(screen.getByLabelText(/Nombre de usuario/), { target: { value: 'encargado.lab' } })
+    await waitFor(() => expect(screen.queryByText(/El nombre de usuario es obligatorio/)).toBeNull())
+    expect(screen.getByText(/La contraseña debe tener al menos 8 caracteres/)).toBeTruthy()
     fireEvent.change(screen.getByLabelText(/Contraseña inicial/), { target: { value: 'password123' } })
     fireEvent.change(screen.getByLabelText(/Rol/), { target: { value: 'ENCARGADO' } })
 

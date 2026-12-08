@@ -33,6 +33,18 @@ function FormularioUsuario({ usuario, onGuardar, onCancelar, guardando }) {
   const [errorGeneral, setErrorGeneral] = useState('')
   const esEdicion = Boolean(usuario)
 
+  const limpiarErrorCampo = (campo) => {
+    setErrores((anteriores) => {
+      if (!anteriores[campo]) {
+        return anteriores
+      }
+      const resto = { ...anteriores }
+      delete resto[campo]
+      return resto
+    })
+    setErrorGeneral('')
+  }
+
   const enviar = async (evento) => {
     evento.preventDefault()
     const nuevosErrores = {}
@@ -68,7 +80,10 @@ function FormularioUsuario({ usuario, onGuardar, onCancelar, guardando }) {
         <Input
           id="usuario-username"
           value={username}
-          onChange={(evento) => setUsername(evento.target.value)}
+          onChange={(evento) => {
+            setUsername(evento.target.value)
+            limpiarErrorCampo('username')
+          }}
           maxLength={100}
           placeholder="ej. encargado.lab"
           autoFocus
@@ -87,7 +102,10 @@ function FormularioUsuario({ usuario, onGuardar, onCancelar, guardando }) {
             id="usuario-password"
             type="password"
             value={password}
-            onChange={(evento) => setPassword(evento.target.value)}
+            onChange={(evento) => {
+              setPassword(evento.target.value)
+              limpiarErrorCampo('password')
+            }}
             autoComplete="new-password"
             maxLength={72}
           />
@@ -95,7 +113,10 @@ function FormularioUsuario({ usuario, onGuardar, onCancelar, guardando }) {
       ) : null}
 
       <Field label="Rol" htmlFor="usuario-role" required error={errores.role}>
-        <Select id="usuario-role" value={role} onChange={(evento) => setRole(evento.target.value)}>
+        <Select id="usuario-role" value={role} onChange={(evento) => {
+          setRole(evento.target.value)
+          limpiarErrorCampo('role')
+        }}>
           <option value={ROL_ENCARGADO}>Encargado</option>
           <option value={ROL_SUPER_ADMIN}>Super administrador</option>
         </Select>
