@@ -119,7 +119,7 @@ class UserServiceTest {
         when(usuarioRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(admin));
 
         assertThatThrownBy(() -> service.actualizar(
-                1L, new UpdateUserRequest(null, Usuario.Rol.ENCARGADO)))
+                1L, new UpdateUserRequest(null, Usuario.Rol.ENCARGADO, null)))
                 .isInstanceOf(ResponseStatusException.class)
                 .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
@@ -137,7 +137,7 @@ class UserServiceTest {
         when(usuarioRepository.saveAndFlush(admin)).thenReturn(admin);
 
         UserResponse response = service.actualizar(
-                1L, new UpdateUserRequest(null, Usuario.Rol.ENCARGADO));
+                1L, new UpdateUserRequest(null, Usuario.Rol.ENCARGADO, null));
 
         assertThat(response.role()).isEqualTo("ENCARGADO");
     }
